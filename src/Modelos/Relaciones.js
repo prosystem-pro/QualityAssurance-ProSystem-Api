@@ -1,5 +1,5 @@
 // ARCHIVO GENERADO AUTOMÁTICAMENTE — No editar manualmente
-// Generado el: 2026-12-01T00:35:20.148Z
+// Generado el: 2026-12-01T05:23:02.143Z
 // Nombre configurado en .env: Relaciones.js
 
 const Path = require('path');
@@ -12,6 +12,7 @@ const Carpeta = require(Path.join(RutaModelos, 'Carpeta.js'))(BaseDatos, Sequeli
 const CasoPrueba = require(Path.join(RutaModelos, 'CasoPrueba.js'))(BaseDatos, Sequelize.DataTypes);
 const CasoPruebaPaso = require(Path.join(RutaModelos, 'CasoPruebaPaso.js'))(BaseDatos, Sequelize.DataTypes);
 const ComentarioEjecucionDetalle = require(Path.join(RutaModelos, 'ComentarioEjecucionDetalle.js'))(BaseDatos, Sequelize.DataTypes);
+const ComentarioEjecucionImagen = require(Path.join(RutaModelos, 'ComentarioEjecucionImagen.js'))(BaseDatos, Sequelize.DataTypes);
 const EjecucionPrueba = require(Path.join(RutaModelos, 'EjecucionPrueba.js'))(BaseDatos, Sequelize.DataTypes);
 const EjecucionPruebaDetalle = require(Path.join(RutaModelos, 'EjecucionPruebaDetalle.js'))(BaseDatos, Sequelize.DataTypes);
 const EjecucionPruebaPaso = require(Path.join(RutaModelos, 'EjecucionPruebaPaso.js'))(BaseDatos, Sequelize.DataTypes);
@@ -140,6 +141,15 @@ Usuario.hasMany(ComentarioEjecucionDetalle, {
   as: 'ComentarioEjecucionDetalle_CodigoUsuario'
 });
 
+ComentarioEjecucionImagen.belongsTo(Usuario, {
+  foreignKey: 'CodigoUsuario',
+  as: 'Usuario_CodigoUsuario'
+});
+Usuario.hasMany(ComentarioEjecucionImagen, {
+  foreignKey: 'CodigoUsuario',
+  as: 'ComentarioEjecucionImagen_CodigoUsuario'
+});
+
 Usuario.belongsTo(Rol, {
   foreignKey: 'CodigoRol',
   as: 'Rol_CodigoRol'
@@ -156,6 +166,15 @@ PermisoRolRecurso.belongsTo(Rol, {
 Rol.hasMany(PermisoRolRecurso, {
   foreignKey: 'CodigoRol',
   as: 'PermisoRolRecurso_CodigoRol'
+});
+
+ComentarioEjecucionImagen.belongsTo(ComentarioEjecucionDetalle, {
+  foreignKey: 'CodigoComentario',
+  as: 'ComentarioEjecucionDetalle_CodigoComentario'
+});
+ComentarioEjecucionDetalle.hasMany(ComentarioEjecucionImagen, {
+  foreignKey: 'CodigoComentario',
+  as: 'ComentarioEjecucionImagen_CodigoComentario'
 });
 
 PermisoRolRecurso.belongsTo(Recurso, {
@@ -289,6 +308,7 @@ module.exports = {
   CasoPrueba,
   CasoPruebaPaso,
   ComentarioEjecucionDetalle,
+  ComentarioEjecucionImagen,
   EjecucionPrueba,
   EjecucionPruebaDetalle,
   EjecucionPruebaPaso,

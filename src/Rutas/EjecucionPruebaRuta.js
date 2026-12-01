@@ -7,7 +7,11 @@ const Tabla = 'EjecucionPrueba';
 
 const VerificarToken = require('../FuncionIntermedia/VerificarToken');
 const VerificarPermisos = require('../FuncionIntermedia/VerificarPermisos');
+const { Subir } = require('../FuncionIntermedia/SubirImagen');
 const {
+  SubirImagenComentario,
+  ObtenerImagenComentario,
+  EliminarImagenComentario,
   AgregarComentariosDetalle,
   EditarComentarioDetalle,
   EliminarComentarioDetalle,
@@ -49,6 +53,9 @@ Router.delete(`/${ModeloEjecucionPrueba}/:Codigo/detalles/:CodigoDetalle`, Verif
 Router.post(`/${ModeloEjecucionPrueba}/:Codigo/detalles/:CodigoDetalle/comentarios`, VerificarToken, VerificarPermisos('EditarDetalleEjecucionPrueba', Tabla), AgregarComentariosDetalle);
 Router.put(`/${ModeloEjecucionPrueba}/:Codigo/detalles/:CodigoDetalle/comentarios/:CodigoComentario`, VerificarToken, VerificarPermisos('EditarDetalleEjecucionPrueba', Tabla), EditarComentarioDetalle);
 Router.delete(`/${ModeloEjecucionPrueba}/:Codigo/detalles/:CodigoDetalle/comentarios/:CodigoComentario`, VerificarToken, VerificarPermisos('EditarDetalleEjecucionPrueba', Tabla), EliminarComentarioDetalle);
+Router.post(`/${ModeloEjecucionPrueba}/:Codigo/detalles/:CodigoDetalle/comentarios/:CodigoComentario/imagenes`, VerificarToken, VerificarPermisos('EditarDetalleEjecucionPrueba', Tabla), Subir.single('Imagen'), SubirImagenComentario);
+Router.get(`/${ModeloEjecucionPrueba}/:Codigo/detalles/:CodigoDetalle/comentarios/:CodigoComentario/imagenes/:CodigoImagen`, VerificarToken, VerificarPermisos('VerEjecucionPrueba', Tabla), ObtenerImagenComentario);
+Router.delete(`/${ModeloEjecucionPrueba}/:Codigo/detalles/:CodigoDetalle/comentarios/:CodigoComentario/imagenes/:CodigoImagen`, VerificarToken, VerificarPermisos('EditarDetalleEjecucionPrueba', Tabla), EliminarImagenComentario);
 
 
 

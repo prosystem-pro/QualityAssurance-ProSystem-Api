@@ -3,6 +3,7 @@
   EjecucionPruebaDetalle,
   EjecucionPruebaPaso,
   ComentarioEjecucionDetalle,
+  ComentarioEjecucionImagen,
   ResultadoEjecucion,
   CasoPrueba,
   CasoPruebaPaso,
@@ -12,6 +13,11 @@
   Usuario
 } = require('../Modelos/Relaciones');
 const { LanzarError } = require('../Utilidades/ErrorServicios');
+const {
+  SubirImagenAlmacenamiento,
+  ObtenerArchivoImagen,
+  EliminarImagenAlmacenamiento
+} = require('./SubirImagenServicio');
 const { Op, fn } = require('sequelize');
 const { randomBytes } = require('crypto');
 
@@ -45,6 +51,9 @@ const AsociacionPasos = () => ObtenerAsociacion(
 );
 const AsociacionComentarios = () => ObtenerAsociacion(
   EjecucionPruebaDetalle, ComentarioEjecucionDetalle, 'HasMany', 'CodigoEjecucionPruebaDetalle'
+);
+const AsociacionImagenesComentario = () => ObtenerAsociacion(
+  ComentarioEjecucionDetalle, ComentarioEjecucionImagen, 'HasMany', 'CodigoComentario'
 );
 const AsociacionUsuarioComentario = () => ObtenerAsociacion(
   ComentarioEjecucionDetalle, Usuario, 'BelongsTo', 'CodigoUsuario'
@@ -97,11 +106,22 @@ const CrearIncludesDetalle = () => [
     separate: true,
     where: { Estatus: 1 },
     order: [['FechaCreacion', 'ASC'], ['CodigoComentario', 'ASC']],
-    include: [{
-      association: AsociacionUsuarioComentario(),
-      attributes: ['NombreUsuario'],
-      required: false
-    }]
+    include: [
+      {
+        association: AsociacionUsuarioComentario(),
+        attributes: ['NombreUsuario'],
+        required: false
+      },
+      {
+        association: AsociacionImagenesComentario(),
+        attributes: [
+          'CodigoComentarioImagen', 'CodigoComentario', 'NombreOriginal',
+          'TipoContenido', 'TamanoBytes', 'FechaCreacion'
+        ],
+        where: { Estatus: 1 },
+        required: false
+      }
+    ]
   },
   {
     association: AsociacionPasos(),
@@ -246,9 +266,13 @@ const NormalizarComentario = (Instancia) => {
   const Comentario = APlan(Instancia);
   if (!Comentario) return Comentario;
   const UsuarioComentario = AsociacionUsuarioComentario();
+  const Imagenes = AsociacionImagenesComentario();
   const NombreUsuario = Comentario[UsuarioComentario.as]?.NombreUsuario ?? null;
+  const ListaImagenes = Comentario[Imagenes.as] || [];
   delete Comentario[UsuarioComentario.as];
+  delete Comentario[Imagenes.as];
   Comentario.NombreUsuario = NombreUsuario;
+  Comentario.Imagenes = ListaImagenes.map(APlan);
   return Comentario;
 };
 
@@ -800,12 +824,20 @@ const EliminarEjecucionPruebaDetalle = async (
 };
 
 const ObtenerDetalleParaComentar = async (
-  Codigo, CodigoDetalle, CodigoEmpresaSolicitado, DatosUsuario, Transaccion
+  Codigo, CodigoDetalle, CodigoEmpresaSolicitado, DatosUsuario, Transaccion, SoloLectura = false
 ) => {
   const CodigoEmpresa = await ValidarAccesoEmpresa(CodigoEmpresaSolicitado, DatosUsuario);
   const CodigoEjecucionPrueba = ValidarEntero(Codigo, 'Codigo');
   const CodigoEjecucionPruebaDetalle = ValidarEntero(CodigoDetalle, 'CodigoDetalle');
-  await ValidarEjecucionEnProgreso(CodigoEjecucionPrueba, CodigoEmpresa, Transaccion);
+  if (SoloLectura) {
+    const Ejecucion = await EjecucionPrueba.findOne({
+      where: { CodigoEjecucionPrueba, [CodigoEmpresaModelo]: CodigoEmpresa, Estatus: EstatusVisibles },
+      transaction: Transaccion
+    });
+    if (!Ejecucion) throw LanzarError('Ejecución de prueba no encontrada.', 404);
+  } else {
+    await ValidarEjecucionEnProgreso(CodigoEjecucionPrueba, CodigoEmpresa, Transaccion);
+  }
   const Detalle = await EjecucionPruebaDetalle.findOne({
     where: { CodigoEjecucionPruebaDetalle, CodigoEjecucionPrueba, Estatus: 1 },
     transaction: Transaccion
@@ -893,8 +925,107 @@ const EliminarComentarioDetalle = async (
       { Estatus: 0, FechaUltimaModificacion: fn('getdate') },
       { transaction: Transaccion }
     );
+    await ComentarioEjecucionImagen.update(
+      { Estatus: 0, FechaUltimaModificacion: fn('getdate') },
+      { where: { CodigoComentario: Comentario.CodigoComentario, Estatus: 1 }, transaction: Transaccion }
+    );
     return ObtenerDetalleNormalizado(CodigoEjecucionPruebaDetalle, Transaccion);
   });
+};
+
+const ValidarAutorComentario = (Comentario, DatosUsuario) => {
+  if (Comentario.CodigoUsuario !== ObtenerCodigoUsuarioAutenticado(DatosUsuario) &&
+      !DatosUsuario?.SuperAdmin) {
+    throw LanzarError('Solo el autor del comentario puede administrar sus imágenes.', 403);
+  }
+};
+
+const SubirImagenComentario = async (
+  Codigo, CodigoDetalle, CodigoComentario, Archivo, CodigoEmpresaSolicitado, DatosUsuario
+) => {
+  const CodigoUsuario = ObtenerCodigoUsuarioAutenticado(DatosUsuario);
+  const CodigoEmpresa = await ValidarAccesoEmpresa(CodigoEmpresaSolicitado, DatosUsuario);
+  let RutaSubida = null;
+
+  try {
+    return await EjecucionPrueba.sequelize.transaction(async (Transaccion) => {
+      const CodigoEjecucionPruebaDetalle = await ObtenerDetalleParaComentar(
+        Codigo, CodigoDetalle, CodigoEmpresa, DatosUsuario, Transaccion
+      );
+      const Comentario = await ObtenerComentarioActivo(
+        CodigoComentario, CodigoEjecucionPruebaDetalle, Transaccion
+      );
+      ValidarAutorComentario(Comentario, DatosUsuario);
+
+      RutaSubida = await SubirImagenAlmacenamiento(Archivo, `empresa-${CodigoEmpresa}/comentarios`);
+      await ComentarioEjecucionImagen.create({
+        CodigoComentario: Comentario.CodigoComentario,
+        CodigoUsuario,
+        RutaImagen: RutaSubida,
+        NombreOriginal: typeof Archivo.originalname === 'string'
+          ? Archivo.originalname.slice(0, 255)
+          : null,
+        TipoContenido: Archivo.mimetype,
+        TamanoBytes: Archivo.size ?? Archivo.buffer.length
+      }, { transaction: Transaccion });
+      return ObtenerDetalleNormalizado(CodigoEjecucionPruebaDetalle, Transaccion);
+    });
+  } catch (error) {
+    if (RutaSubida) await EliminarImagenAlmacenamiento(RutaSubida).catch(() => {});
+    throw error;
+  }
+};
+
+const ObtenerImagenActiva = async (CodigoImagen, CodigoComentario, Transaccion) => {
+  const Imagen = await ComentarioEjecucionImagen.findOne({
+    where: {
+      CodigoComentarioImagen: ValidarEntero(CodigoImagen, 'CodigoImagen'),
+      CodigoComentario,
+      Estatus: 1
+    },
+    transaction: Transaccion
+  });
+  if (!Imagen) throw LanzarError('La imagen no pertenece a este comentario.', 404);
+  return Imagen;
+};
+
+const ObtenerImagenComentario = async (
+  Codigo, CodigoDetalle, CodigoComentario, CodigoImagen, CodigoEmpresaSolicitado, DatosUsuario
+) => {
+  const CodigoEjecucionPruebaDetalle = await ObtenerDetalleParaComentar(
+    Codigo, CodigoDetalle, CodigoEmpresaSolicitado, DatosUsuario, undefined, true
+  );
+  const Comentario = await ObtenerComentarioActivo(CodigoComentario, CodigoEjecucionPruebaDetalle);
+  const Imagen = await ObtenerImagenActiva(CodigoImagen, Comentario.CodigoComentario);
+  return {
+    Archivo: ObtenerArchivoImagen(Imagen.RutaImagen),
+    TipoContenido: Imagen.TipoContenido,
+    NombreOriginal: Imagen.NombreOriginal
+  };
+};
+
+const EliminarImagenComentario = async (
+  Codigo, CodigoDetalle, CodigoComentario, CodigoImagen, CodigoEmpresaSolicitado, DatosUsuario
+) => {
+  let RutaEliminada = null;
+  const Resultado = await EjecucionPrueba.sequelize.transaction(async (Transaccion) => {
+    const CodigoEjecucionPruebaDetalle = await ObtenerDetalleParaComentar(
+      Codigo, CodigoDetalle, CodigoEmpresaSolicitado, DatosUsuario, Transaccion
+    );
+    const Comentario = await ObtenerComentarioActivo(
+      CodigoComentario, CodigoEjecucionPruebaDetalle, Transaccion
+    );
+    ValidarAutorComentario(Comentario, DatosUsuario);
+    const Imagen = await ObtenerImagenActiva(CodigoImagen, Comentario.CodigoComentario, Transaccion);
+    await Imagen.update(
+      { Estatus: 0, FechaUltimaModificacion: fn('getdate') },
+      { transaction: Transaccion }
+    );
+    RutaEliminada = Imagen.RutaImagen;
+    return ObtenerDetalleNormalizado(CodigoEjecucionPruebaDetalle, Transaccion);
+  });
+  await EliminarImagenAlmacenamiento(RutaEliminada).catch(() => {});
+  return Resultado;
 };
 
 const ValidarListaCodigos = (Lista, Nombre) => {
@@ -1046,5 +1177,8 @@ module.exports = {
   EliminarEjecucionPruebaDetalle,
   AgregarComentariosDetalle,
   EditarComentarioDetalle,
-  EliminarComentarioDetalle
+  EliminarComentarioDetalle,
+  SubirImagenComentario,
+  ObtenerImagenComentario,
+  EliminarImagenComentario
 };

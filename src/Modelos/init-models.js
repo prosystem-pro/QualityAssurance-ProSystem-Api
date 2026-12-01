@@ -3,6 +3,7 @@ var _Carpeta = require("./Carpeta");
 var _CasoPrueba = require("./CasoPrueba");
 var _CasoPruebaPaso = require("./CasoPruebaPaso");
 var _ComentarioEjecucionDetalle = require("./ComentarioEjecucionDetalle");
+var _ComentarioEjecucionImagen = require("./ComentarioEjecucionImagen");
 var _EjecucionPrueba = require("./EjecucionPrueba");
 var _EjecucionPruebaDetalle = require("./EjecucionPruebaDetalle");
 var _EjecucionPruebaPaso = require("./EjecucionPruebaPaso");
@@ -25,6 +26,7 @@ function initModels(sequelize) {
   var CasoPrueba = _CasoPrueba(sequelize, DataTypes);
   var CasoPruebaPaso = _CasoPruebaPaso(sequelize, DataTypes);
   var ComentarioEjecucionDetalle = _ComentarioEjecucionDetalle(sequelize, DataTypes);
+  var ComentarioEjecucionImagen = _ComentarioEjecucionImagen(sequelize, DataTypes);
   var EjecucionPrueba = _EjecucionPrueba(sequelize, DataTypes);
   var EjecucionPruebaDetalle = _EjecucionPruebaDetalle(sequelize, DataTypes);
   var EjecucionPruebaPaso = _EjecucionPruebaPaso(sequelize, DataTypes);
@@ -68,6 +70,8 @@ function initModels(sequelize) {
   Usuario.hasMany(CasoPrueba, { as: "CasoPruebas", foreignKey: "CodigoUsuario"});
   ComentarioEjecucionDetalle.belongsTo(Usuario, { as: "CodigoUsuario_Usuario", foreignKey: "CodigoUsuario"});
   Usuario.hasMany(ComentarioEjecucionDetalle, { as: "ComentarioEjecucionDetalles", foreignKey: "CodigoUsuario"});
+  ComentarioEjecucionImagen.belongsTo(Usuario, { as: "CodigoUsuario_Usuario", foreignKey: "CodigoUsuario"});
+  Usuario.hasMany(ComentarioEjecucionImagen, { as: "ComentarioEjecucionImagens", foreignKey: "CodigoUsuario"});
   EjecucionPrueba.belongsTo(Usuario, { as: "CodigoUsuario_Usuario", foreignKey: "CodigoUsuario"});
   Usuario.hasMany(EjecucionPrueba, { as: "EjecucionPruebas", foreignKey: "CodigoUsuario"});
   EjecucionPruebaDetalle.belongsTo(Usuario, { as: "CodigoUsuario_Usuario", foreignKey: "CodigoUsuario"});
@@ -82,6 +86,8 @@ function initModels(sequelize) {
   CasoPrueba.hasMany(EjecucionPruebaDetalle, { as: "EjecucionPruebaDetalles", foreignKey: "CodigoCasoPrueba"});
   EjecucionPruebaPaso.belongsTo(CasoPruebaPaso, { as: "CodigoCasoPruebaPaso_CasoPruebaPaso", foreignKey: "CodigoCasoPruebaPaso"});
   CasoPruebaPaso.hasMany(EjecucionPruebaPaso, { as: "EjecucionPruebaPasos", foreignKey: "CodigoCasoPruebaPaso"});
+  ComentarioEjecucionImagen.belongsTo(ComentarioEjecucionDetalle, { as: "CodigoComentario_ComentarioEjecucionDetalle", foreignKey: "CodigoComentario"});
+  ComentarioEjecucionDetalle.hasMany(ComentarioEjecucionImagen, { as: "ComentarioEjecucionImagens", foreignKey: "CodigoComentario"});
   EjecucionPruebaDetalle.belongsTo(EjecucionPrueba, { as: "CodigoEjecucionPrueba_EjecucionPrueba", foreignKey: "CodigoEjecucionPrueba"});
   EjecucionPrueba.hasMany(EjecucionPruebaDetalle, { as: "EjecucionPruebaDetalles", foreignKey: "CodigoEjecucionPrueba"});
   ComentarioEjecucionDetalle.belongsTo(EjecucionPruebaDetalle, { as: "CodigoEjecucionPruebaDetalle_EjecucionPruebaDetalle", foreignKey: "CodigoEjecucionPruebaDetalle"});
@@ -104,6 +110,7 @@ function initModels(sequelize) {
     CasoPrueba,
     CasoPruebaPaso,
     ComentarioEjecucionDetalle,
+    ComentarioEjecucionImagen,
     EjecucionPrueba,
     EjecucionPruebaDetalle,
     EjecucionPruebaPaso,

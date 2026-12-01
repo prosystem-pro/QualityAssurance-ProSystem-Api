@@ -1,4 +1,4 @@
-﻿const test = require('node:test');
+const test = require('node:test');
 const assert = require('node:assert/strict');
 const Module = require('node:module');
 
@@ -7,6 +7,7 @@ const EjecucionPrueba = CrearModelo('EjecucionPrueba');
 const EjecucionPruebaDetalle = CrearModelo('EjecucionPruebaDetalle');
 const EjecucionPruebaPaso = CrearModelo('EjecucionPruebaPaso');
 const ComentarioEjecucionDetalle = CrearModelo('ComentarioEjecucionDetalle');
+const ComentarioEjecucionImagen = CrearModelo('ComentarioEjecucionImagen');
 const ResultadoEjecucion = CrearModelo('ResultadoEjecucion');
 const CasoPrueba = CrearModelo('CasoPrueba');
 const CasoPruebaPaso = CrearModelo('CasoPruebaPaso');
@@ -31,6 +32,8 @@ Asociar(EjecucionPruebaDetalle, EjecucionPruebaPaso, 'HasMany',
   'CodigoEjecucionPruebaDetalle', 'EjecucionPruebaPaso_CodigoEjecucionPruebaDetalle');
 Asociar(EjecucionPruebaDetalle, ComentarioEjecucionDetalle, 'HasMany',
   'CodigoEjecucionPruebaDetalle', 'ComentarioEjecucionDetalle_CodigoEjecucionPruebaDetalle');
+Asociar(ComentarioEjecucionDetalle, ComentarioEjecucionImagen, 'HasMany',
+  'CodigoComentario', 'ComentarioEjecucionImagen_CodigoComentario');
 Asociar(ComentarioEjecucionDetalle, Usuario, 'BelongsTo',
   'CodigoUsuario', 'Usuario_CodigoUsuario');
 Asociar(EjecucionPruebaDetalle, CasoPrueba, 'BelongsTo',
@@ -67,6 +70,10 @@ let datosDetalles = [];
 let datosPasos = [];
 let datosComentarios = [];
 let siguienteComentario = 1;
+let datosImagenes = [];
+let archivosSubidos = [];
+let archivosEliminados = [];
+let fallarCreacionImagen = false;
 let resultados = [];
 let casos = [];
 let pasosOriginales = [];
@@ -145,6 +152,15 @@ ComentarioEjecucionDetalle.bulkCreate = async (datos) => {
   })));
   return datos;
 };
+ComentarioEjecucionImagen.create = async (datos) => {
+  if (fallarCreacionImagen) throw new Error('fallo de base de datos');
+  const registro = { ...datos, CodigoComentarioImagen: datosImagenes.length + 1, Estatus: 1 };
+  datosImagenes.push(registro);
+  return ConvertirAInstancia(registro);
+};
+ComentarioEjecucionImagen.update = async (datos, { where }) => {
+  datosImagenes.filter((i) => i.CodigoComentario === where.CodigoComentario).forEach((i) => Object.assign(i, datos));
+};
 ComentarioEjecucionDetalle.findOne = async ({ where }) => {
   const registro = datosComentarios.find((actual) =>
     actual.CodigoComentario === where.CodigoComentario &&
@@ -188,6 +204,7 @@ const relaciones = {
   EjecucionPruebaDetalle,
   EjecucionPruebaPaso,
   ComentarioEjecucionDetalle,
+  ComentarioEjecucionImagen,
   ResultadoEjecucion,
   CasoPrueba,
   CasoPruebaPaso,
@@ -196,8 +213,21 @@ const relaciones = {
   UsuarioEmpresa,
   Usuario
 };
+const almacenamiento = {
+  SubirImagenAlmacenamiento: async (archivo, carpeta) => {
+    const ruta = `${carpeta}/archivo-${archivosSubidos.length + 1}.png`;
+    archivosSubidos.push(ruta);
+    return ruta;
+  },
+  ObtenerArchivoImagen: (ruta) => ({ ruta }),
+  EliminarImagenAlmacenamiento: async (ruta) => { archivosEliminados.push(ruta); }
+};
 const cargarOriginal = Module._load;
 Module._load = function(solicitud, padre, principal) {
+  if (padre && padre.filename.endsWith('EjecucionPruebaServicio.js') &&
+      solicitud === './SubirImagenServicio') {
+    return almacenamiento;
+  }
   if (padre && padre.filename.endsWith('EjecucionPruebaServicio.js') &&
       solicitud === '../Modelos/Relaciones') {
     return relaciones;
@@ -213,6 +243,10 @@ const reiniciarDatos = () => {
   datosDetalles = [];
   datosPasos = [];
   datosComentarios = [];
+  datosImagenes = [];
+  archivosSubidos = [];
+  archivosEliminados = [];
+  fallarCreacionImagen = false;
   siguienteComentario = 1;
   resultados = [
     { CodigoResultadoEjecucion: 1, Nombre: 'PASA', Estatus: 1 },
@@ -401,6 +435,35 @@ test('guarda varios comentarios por detalle con su autor y solo el autor puede e
   assert.equal(datosComentarios[0].Texto, 'Cambio');
   await servicio.EliminarComentarioDetalle(100, 200, 2, 7, admin);
   assert.equal(datosComentarios[1].Estatus, 0);
+});
+
+test('adjunta imágenes privadas al comentario, limpia el archivo si falla la base y da de baja al eliminar', async () => {
+  reiniciarDatos();
+  datosEjecuciones = [{ CodigoEjecucionPrueba: 100, CodigoEmpresa: 7, CodigoEstadoEjecucion: 1 }];
+  datosDetalles = [{
+    CodigoEjecucionPruebaDetalle: 200, CodigoEjecucionPrueba: 100,
+    CodigoCasoPrueba: 10, CodigoResultadoEjecucion: 1, Estatus: 1
+  }];
+  await servicio.AgregarComentariosDetalle(100, 200, { Texto: 'Con imagen' }, 7, admin);
+  const archivo = { buffer: Buffer.from('x'), mimetype: 'image/png', originalname: 'a.png', size: 1 };
+
+  await servicio.SubirImagenComentario(100, 200, 1, archivo, 7, admin);
+  assert.equal(datosImagenes[0].RutaImagen, 'empresa-7/comentarios/archivo-1.png');
+  assert.equal(datosImagenes[0].CodigoUsuario, 44);
+  assert.equal(datosImagenes[0].TipoContenido, 'image/png');
+
+  await assert.rejects(
+    servicio.SubirImagenComentario(100, 200, 1, archivo, 7, { CodigoUsuario: 99, CodigoEmpresa: 7 }),
+    { message: 'Solo el autor del comentario puede administrar sus imágenes.' }
+  );
+
+  fallarCreacionImagen = true;
+  await assert.rejects(servicio.SubirImagenComentario(100, 200, 1, archivo, 7, admin));
+  assert.deepEqual(archivosEliminados, ['empresa-7/comentarios/archivo-2.png']);
+  fallarCreacionImagen = false;
+
+  await servicio.EliminarComentarioDetalle(100, 200, 1, 7, admin);
+  assert.equal(datosImagenes[0].Estatus, 0);
 });
 
 test('administra el catálogo de resultados con nombre único y sin enviar estatus inválido', async () => {

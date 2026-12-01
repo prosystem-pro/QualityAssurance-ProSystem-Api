@@ -184,7 +184,64 @@ const EliminarComentarioDetalle = async (req, res) => {
   }
 };
 
+const SubirImagenComentario = async (req, res) => {
+  try {
+    const { Codigo, CodigoDetalle, CodigoComentario } = req.params;
+    const Actualizado = await Servicio.SubirImagenComentario(
+      Codigo, CodigoDetalle, CodigoComentario, req.file, req.query.CodigoEmpresa, req.Datos
+    );
+    return ResponderExito(res, 'Imagen guardada correctamente.', Actualizado, 201);
+  } catch (error) {
+    return ManejarError(error, res, 'Error al subir la imagen del comentario');
+  }
+};
+
+const ObtenerImagenComentario = async (req, res) => {
+  try {
+    const { Codigo, CodigoDetalle, CodigoComentario, CodigoImagen } = req.params;
+    const Imagen = await Servicio.ObtenerImagenComentario(
+      Codigo, CodigoDetalle, CodigoComentario, CodigoImagen, req.query.CodigoEmpresa, req.Datos
+    );
+    res.set({
+      'Content-Type': Imagen.TipoContenido,
+      'Cache-Control': 'private, no-store',
+      'X-Content-Type-Options': 'nosniff'
+    });
+    return await new Promise((resolve) => {
+      const Flujo = Imagen.Archivo.createReadStream();
+      Flujo.on('error', (error) => {
+        if (res.headersSent) {
+          res.destroy(error);
+        } else {
+          res.removeHeader('Content-Type');
+          ManejarError(error, res, 'Error al obtener la imagen del comentario');
+        }
+        resolve();
+      });
+      Flujo.on('end', resolve);
+      Flujo.pipe(res);
+    });
+  } catch (error) {
+    return ManejarError(error, res, 'Error al obtener la imagen del comentario');
+  }
+};
+
+const EliminarImagenComentario = async (req, res) => {
+  try {
+    const { Codigo, CodigoDetalle, CodigoComentario, CodigoImagen } = req.params;
+    const Actualizado = await Servicio.EliminarImagenComentario(
+      Codigo, CodigoDetalle, CodigoComentario, CodigoImagen, req.query.CodigoEmpresa, req.Datos
+    );
+    return ResponderExito(res, 'Imagen eliminada exitosamente.', Actualizado);
+  } catch (error) {
+    return ManejarError(error, res, 'Error al eliminar la imagen del comentario');
+  }
+};
+
 module.exports = {
+  SubirImagenComentario,
+  ObtenerImagenComentario,
+  EliminarImagenComentario,
   AgregarComentariosDetalle,
   EditarComentarioDetalle,
   EliminarComentarioDetalle,
