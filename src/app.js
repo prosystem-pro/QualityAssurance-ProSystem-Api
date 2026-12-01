@@ -19,6 +19,7 @@ const GenerarModelosTypescriptRuta = require("./Rutas/GenerarModelosTypescriptRu
 const LoginRuta = require("./Rutas/LoginRuta");
 const CasosDePruebaRuta = require("./Rutas/CasosDePruebaRuta");
 const EjecucionPruebaRuta = require("./Rutas/EjecucionPruebaRuta");
+const IncidenciaRuta = require("./Rutas/IncidenciaRuta");
 
 App.use(Express.text({ type: 'text/plain' }));
 App.use(ConfiguracionCors());
@@ -38,5 +39,6 @@ App.use(`/${Ruter}`, GenerarModelosTypescriptRuta);
 App.use(`/${Ruter}`, LoginRuta);
 App.use(`/${Ruter}`, CasosDePruebaRuta);
 App.use(`/${Ruter}`, EjecucionPruebaRuta);
+App.use(`/${Ruter}`, IncidenciaRuta);
 
 module.exports = App;

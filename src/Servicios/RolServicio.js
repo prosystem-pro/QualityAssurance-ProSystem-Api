@@ -25,6 +25,10 @@ const PermisosPorRecurso = {
     'ListadoResultadoEjecucion', 'VerResultadoEjecucion', 'CrearResultadoEjecucion', 'EditarResultadoEjecucion', 'EliminarResultadoEjecucion',
     'ListadoEjecucionPrueba', 'VerEjecucionPrueba', 'CrearEjecucionPrueba', 'EditarEjecucionPrueba', 'EliminarEjecucionPrueba',
     'CrearDetalleEjecucionPrueba', 'EditarDetalleEjecucionPrueba', 'EliminarDetalleEjecucionPrueba'
+  ],
+  Incidencia: [
+    'ListadoIncidencia', 'ListadoMisIncidencias', 'VerIncidencia', 'CrearIncidencia', 'EditarIncidencia',
+    'CambiarEstadoIncidencia', 'AsignarIncidencia', 'RetirarAsignacionIncidencia'
   ]
 };
 

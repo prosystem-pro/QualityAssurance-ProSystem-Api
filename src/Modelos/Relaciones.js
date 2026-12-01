@@ -1,5 +1,5 @@
 // ARCHIVO GENERADO AUTOMÁTICAMENTE — No editar manualmente
-// Generado el: 2026-12-01T15:22:15.148Z
+// Generado el: 2026-12-01T17:10:55.426Z
 // Nombre configurado en .env: Relaciones.js
 
 const Path = require('path');
@@ -18,6 +18,8 @@ const EjecucionPruebaDetalle = require(Path.join(RutaModelos, 'EjecucionPruebaDe
 const EjecucionPruebaPaso = require(Path.join(RutaModelos, 'EjecucionPruebaPaso.js'))(BaseDatos, Sequelize.DataTypes);
 const Empresa = require(Path.join(RutaModelos, 'Empresa.js'))(BaseDatos, Sequelize.DataTypes);
 const EstadoCaso = require(Path.join(RutaModelos, 'EstadoCaso.js'))(BaseDatos, Sequelize.DataTypes);
+const Incidencia = require(Path.join(RutaModelos, 'Incidencia.js'))(BaseDatos, Sequelize.DataTypes);
+const IncidenciaUsuario = require(Path.join(RutaModelos, 'IncidenciaUsuario.js'))(BaseDatos, Sequelize.DataTypes);
 const Pago = require(Path.join(RutaModelos, 'Pago.js'))(BaseDatos, Sequelize.DataTypes);
 const Pagos = require(Path.join(RutaModelos, 'Pagos.js'))(BaseDatos, Sequelize.DataTypes);
 const Permiso = require(Path.join(RutaModelos, 'Permiso.js'))(BaseDatos, Sequelize.DataTypes);
@@ -40,6 +42,15 @@ CasoPrueba.belongsTo(TipoPrueba, {
 TipoPrueba.hasMany(CasoPrueba, {
   foreignKey: 'CodigoTipoPrueba',
   as: 'CasoPrueba_CodigoTipoPrueba'
+});
+
+Incidencia.belongsTo(Prioridad, {
+  foreignKey: 'CodigoPrioridad',
+  as: 'Prioridad_CodigoPrioridad'
+});
+Prioridad.hasMany(Incidencia, {
+  foreignKey: 'CodigoPrioridad',
+  as: 'Incidencia_CodigoPrioridad'
 });
 
 CasoPrueba.belongsTo(Prioridad, {
@@ -76,6 +87,15 @@ ComentarioEjecucionDetalle.belongsTo(EjecucionPruebaDetalle, {
 EjecucionPruebaDetalle.hasMany(ComentarioEjecucionDetalle, {
   foreignKey: 'CodigoEjecucionPruebaDetalle',
   as: 'ComentarioEjecucionDetalle_CodigoEjecucionPruebaDetalle'
+});
+
+Incidencia.belongsTo(EjecucionPruebaDetalle, {
+  foreignKey: 'CodigoEjecucionPruebaDetalle',
+  as: 'EjecucionPruebaDetalle_CodigoEjecucionPruebaDetalle'
+});
+EjecucionPruebaDetalle.hasMany(Incidencia, {
+  foreignKey: 'CodigoEjecucionPruebaDetalle',
+  as: 'Incidencia_CodigoEjecucionPruebaDetalle'
 });
 
 EjecucionPruebaDetalle.belongsTo(ResultadoEjecucion, {
@@ -150,6 +170,24 @@ Usuario.hasMany(ComentarioEjecucionImagen, {
   as: 'ComentarioEjecucionImagen_CodigoUsuario'
 });
 
+IncidenciaUsuario.belongsTo(Usuario, {
+  foreignKey: 'CodigoUsuario',
+  as: 'Usuario_CodigoUsuario'
+});
+Usuario.hasMany(IncidenciaUsuario, {
+  foreignKey: 'CodigoUsuario',
+  as: 'IncidenciaUsuario_CodigoUsuario'
+});
+
+IncidenciaUsuario.belongsTo(Usuario, {
+  foreignKey: 'CodigoUsuarioAsignador',
+  as: 'Usuario_CodigoUsuarioAsignador'
+});
+Usuario.hasMany(IncidenciaUsuario, {
+  foreignKey: 'CodigoUsuarioAsignador',
+  as: 'IncidenciaUsuario_CodigoUsuarioAsignador'
+});
+
 Usuario.belongsTo(Rol, {
   foreignKey: 'CodigoRol',
   as: 'Rol_CodigoRol'
@@ -193,6 +231,15 @@ PermisoRolRecurso.belongsTo(Permiso, {
 Permiso.hasMany(PermisoRolRecurso, {
   foreignKey: 'CodigoPermiso',
   as: 'PermisoRolRecurso_CodigoPermiso'
+});
+
+IncidenciaUsuario.belongsTo(Incidencia, {
+  foreignKey: 'CodigoIncidencia',
+  as: 'Incidencia_CodigoIncidencia'
+});
+Incidencia.hasMany(IncidenciaUsuario, {
+  foreignKey: 'CodigoIncidencia',
+  as: 'IncidenciaUsuario_CodigoIncidencia'
 });
 
 EjecucionPruebaPaso.belongsTo(CasoPruebaPaso, {
@@ -314,6 +361,8 @@ module.exports = {
   EjecucionPruebaPaso,
   Empresa,
   EstadoCaso,
+  Incidencia,
+  IncidenciaUsuario,
   Pago,
   Pagos,
   Permiso,

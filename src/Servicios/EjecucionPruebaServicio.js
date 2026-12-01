@@ -1161,6 +1161,10 @@ const CrearEjecucionPruebaDetalleMultiple = async (
 };
 
 module.exports = {
+  ValidarAccesoEmpresa,
+  ValidarEntero,
+  ObtenerAsociacion,
+  ObtenerCodigoUsuarioAutenticado,
   CrearEjecucionPruebaDetalleMultiple,
   ListadoResultadoEjecucion,
   ObtenerResultadoEjecucionPorCodigo,

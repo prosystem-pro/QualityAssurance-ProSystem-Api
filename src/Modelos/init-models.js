@@ -9,6 +9,8 @@ var _EjecucionPruebaDetalle = require("./EjecucionPruebaDetalle");
 var _EjecucionPruebaPaso = require("./EjecucionPruebaPaso");
 var _Empresa = require("./Empresa");
 var _EstadoCaso = require("./EstadoCaso");
+var _Incidencia = require("./Incidencia");
+var _IncidenciaUsuario = require("./IncidenciaUsuario");
 var _Pagos = require("./Pagos");
 var _Permiso = require("./Permiso");
 var _PermisoRolRecurso = require("./PermisoRolRecurso");
@@ -32,6 +34,8 @@ function initModels(sequelize) {
   var EjecucionPruebaPaso = _EjecucionPruebaPaso(sequelize, DataTypes);
   var Empresa = _Empresa(sequelize, DataTypes);
   var EstadoCaso = _EstadoCaso(sequelize, DataTypes);
+  var Incidencia = _Incidencia(sequelize, DataTypes);
+  var IncidenciaUsuario = _IncidenciaUsuario(sequelize, DataTypes);
   var Pagos = _Pagos(sequelize, DataTypes);
   var Permiso = _Permiso(sequelize, DataTypes);
   var PermisoRolRecurso = _PermisoRolRecurso(sequelize, DataTypes);
@@ -76,6 +80,10 @@ function initModels(sequelize) {
   Usuario.hasMany(EjecucionPrueba, { as: "EjecucionPruebas", foreignKey: "CodigoUsuario"});
   EjecucionPruebaDetalle.belongsTo(Usuario, { as: "CodigoUsuario_Usuario", foreignKey: "CodigoUsuario"});
   Usuario.hasMany(EjecucionPruebaDetalle, { as: "EjecucionPruebaDetalles", foreignKey: "CodigoUsuario"});
+  IncidenciaUsuario.belongsTo(Usuario, { as: "CodigoUsuario_Usuario", foreignKey: "CodigoUsuario"});
+  Usuario.hasMany(IncidenciaUsuario, { as: "IncidenciaUsuarios", foreignKey: "CodigoUsuario"});
+  IncidenciaUsuario.belongsTo(Usuario, { as: "CodigoUsuarioAsignador_Usuario", foreignKey: "CodigoUsuarioAsignador"});
+  Usuario.hasMany(IncidenciaUsuario, { as: "CodigoUsuarioAsignador_IncidenciaUsuarios", foreignKey: "CodigoUsuarioAsignador"});
   Carpeta.belongsTo(Carpeta, { as: "CodigoCarpetaPadre_Carpetum", foreignKey: "CodigoCarpetaPadre"});
   Carpeta.hasMany(Carpeta, { as: "Carpeta", foreignKey: "CodigoCarpetaPadre"});
   CasoPrueba.belongsTo(Carpeta, { as: "CodigoCarpeta_Carpetum", foreignKey: "CodigoCarpeta"});
@@ -94,10 +102,16 @@ function initModels(sequelize) {
   EjecucionPruebaDetalle.hasMany(ComentarioEjecucionDetalle, { as: "ComentarioEjecucionDetalles", foreignKey: "CodigoEjecucionPruebaDetalle"});
   EjecucionPruebaPaso.belongsTo(EjecucionPruebaDetalle, { as: "CodigoEjecucionPruebaDetalle_EjecucionPruebaDetalle", foreignKey: "CodigoEjecucionPruebaDetalle"});
   EjecucionPruebaDetalle.hasMany(EjecucionPruebaPaso, { as: "EjecucionPruebaPasos", foreignKey: "CodigoEjecucionPruebaDetalle"});
+  Incidencia.belongsTo(EjecucionPruebaDetalle, { as: "CodigoEjecucionPruebaDetalle_EjecucionPruebaDetalle", foreignKey: "CodigoEjecucionPruebaDetalle"});
+  EjecucionPruebaDetalle.hasMany(Incidencia, { as: "Incidencia", foreignKey: "CodigoEjecucionPruebaDetalle"});
   CasoPrueba.belongsTo(EstadoCaso, { as: "CodigoEstadoCaso_EstadoCaso", foreignKey: "CodigoEstadoCaso"});
   EstadoCaso.hasMany(CasoPrueba, { as: "CasoPruebas", foreignKey: "CodigoEstadoCaso"});
+  IncidenciaUsuario.belongsTo(Incidencia, { as: "CodigoIncidencia_Incidencium", foreignKey: "CodigoIncidencia"});
+  Incidencia.hasMany(IncidenciaUsuario, { as: "IncidenciaUsuarios", foreignKey: "CodigoIncidencia"});
   CasoPrueba.belongsTo(Prioridad, { as: "CodigoPrioridad_Prioridad", foreignKey: "CodigoPrioridad"});
   Prioridad.hasMany(CasoPrueba, { as: "CasoPruebas", foreignKey: "CodigoPrioridad"});
+  Incidencia.belongsTo(Prioridad, { as: "CodigoPrioridad_Prioridad", foreignKey: "CodigoPrioridad"});
+  Prioridad.hasMany(Incidencia, { as: "Incidencia", foreignKey: "CodigoPrioridad"});
   EjecucionPruebaDetalle.belongsTo(ResultadoEjecucion, { as: "CodigoResultadoEjecucion_ResultadoEjecucion", foreignKey: "CodigoResultadoEjecucion"});
   ResultadoEjecucion.hasMany(EjecucionPruebaDetalle, { as: "EjecucionPruebaDetalles", foreignKey: "CodigoResultadoEjecucion"});
   EjecucionPruebaPaso.belongsTo(ResultadoEjecucion, { as: "CodigoResultadoEjecucion_ResultadoEjecucion", foreignKey: "CodigoResultadoEjecucion"});
@@ -116,6 +130,8 @@ function initModels(sequelize) {
     EjecucionPruebaPaso,
     Empresa,
     EstadoCaso,
+    Incidencia,
+    IncidenciaUsuario,
     Pagos,
     Permiso,
     PermisoRolRecurso,

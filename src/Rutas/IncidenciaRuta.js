@@ -1,0 +1,31 @@
+const Express = require('express');
+const Router = Express.Router();
+
+const ModeloIncidencia = 'incidencia';
+const Tabla = 'Incidencia';
+
+const VerificarToken = require('../FuncionIntermedia/VerificarToken');
+const VerificarPermisos = require('../FuncionIntermedia/VerificarPermisos');
+const {
+  ListadoIncidencia,
+  ListadoIncidenciaAsignadas,
+  ObtenerIncidenciaPorCodigo,
+  ObtenerHistorialCaso,
+  CrearIncidencia,
+  EditarIncidencia,
+  CambiarEstadoIncidencia,
+  AsignarIncidencia,
+  RetirarAsignacion
+} = require('../Controladores/IncidenciaControlador');
+
+Router.get(`/${ModeloIncidencia}/listado`, VerificarToken, VerificarPermisos('ListadoIncidencia', Tabla), ListadoIncidencia);
+Router.get(`/${ModeloIncidencia}/mis-asignadas`, VerificarToken, VerificarPermisos('ListadoMisIncidencias', Tabla), ListadoIncidenciaAsignadas);
+Router.get(`/${ModeloIncidencia}/:Codigo/historial-caso`, VerificarToken, VerificarPermisos('VerIncidencia', Tabla), ObtenerHistorialCaso);
+Router.get(`/${ModeloIncidencia}/:Codigo`, VerificarToken, VerificarPermisos('VerIncidencia', Tabla), ObtenerIncidenciaPorCodigo);
+Router.post(`/${ModeloIncidencia}/crear`, VerificarToken, VerificarPermisos('CrearIncidencia', Tabla), CrearIncidencia);
+Router.put(`/${ModeloIncidencia}/editar/:Codigo`, VerificarToken, VerificarPermisos('EditarIncidencia', Tabla), EditarIncidencia);
+Router.put(`/${ModeloIncidencia}/:Codigo/estado`, VerificarToken, VerificarPermisos('CambiarEstadoIncidencia', Tabla), CambiarEstadoIncidencia);
+Router.post(`/${ModeloIncidencia}/:Codigo/asignaciones`, VerificarToken, VerificarPermisos('AsignarIncidencia', Tabla), AsignarIncidencia);
+Router.delete(`/${ModeloIncidencia}/:Codigo/asignaciones/:CodigoUsuario`, VerificarToken, VerificarPermisos('RetirarAsignacionIncidencia', Tabla), RetirarAsignacion);
+
+module.exports = Router;
