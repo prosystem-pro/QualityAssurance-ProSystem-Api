@@ -8,6 +8,9 @@ const Tabla = 'EjecucionPrueba';
 const VerificarToken = require('../FuncionIntermedia/VerificarToken');
 const VerificarPermisos = require('../FuncionIntermedia/VerificarPermisos');
 const {
+  AgregarComentariosDetalle,
+  EditarComentarioDetalle,
+  EliminarComentarioDetalle,
   ListadoResultadoEjecucion,
   CrearEjecucionPruebaDetalleMultiple,
   ObtenerResultadoEjecucionPorCodigo,
@@ -43,6 +46,9 @@ Router.post(`/${ModeloEjecucionPrueba}/:Codigo/detalles/crear`, VerificarToken, 
 Router.post(`/${ModeloEjecucionPrueba}/:Codigo/detalles/crear-multiple`, VerificarToken, VerificarPermisos('CrearDetalleEjecucionPrueba', Tabla), CrearEjecucionPruebaDetalleMultiple);
 Router.put(`/${ModeloEjecucionPrueba}/:Codigo/detalles/:CodigoDetalle`, VerificarToken, VerificarPermisos('EditarDetalleEjecucionPrueba', Tabla), EditarEjecucionPruebaDetalle);
 Router.delete(`/${ModeloEjecucionPrueba}/:Codigo/detalles/:CodigoDetalle`, VerificarToken, VerificarPermisos('EliminarDetalleEjecucionPrueba', Tabla), EliminarEjecucionPruebaDetalle);
+Router.post(`/${ModeloEjecucionPrueba}/:Codigo/detalles/:CodigoDetalle/comentarios`, VerificarToken, VerificarPermisos('EditarDetalleEjecucionPrueba', Tabla), AgregarComentariosDetalle);
+Router.put(`/${ModeloEjecucionPrueba}/:Codigo/detalles/:CodigoDetalle/comentarios/:CodigoComentario`, VerificarToken, VerificarPermisos('EditarDetalleEjecucionPrueba', Tabla), EditarComentarioDetalle);
+Router.delete(`/${ModeloEjecucionPrueba}/:Codigo/detalles/:CodigoDetalle/comentarios/:CodigoComentario`, VerificarToken, VerificarPermisos('EditarDetalleEjecucionPrueba', Tabla), EliminarComentarioDetalle);
 
 
 

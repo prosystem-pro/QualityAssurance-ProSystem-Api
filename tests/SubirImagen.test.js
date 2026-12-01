@@ -1,0 +1,106 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const Module = require('node:module');
+const Express = require('express');
+
+const archivos = new Map();
+const almacenamiento = {
+  file(ruta) {
+    return {
+      async save(buffer, opciones) {
+        archivos.set(ruta, { buffer: Buffer.from(buffer), opciones });
+      },
+      async delete() {
+        if (!archivos.delete(ruta)) throw new Error('Imagen inexistente');
+      }
+    };
+  }
+};
+
+const cargarOriginal = Module._load;
+Module._load = function(solicitud, padre, principal) {
+  if (padre && padre.filename.endsWith('SubirImagenServicio.js') &&
+      solicitud === '../Configuracion/FirebaseConfiguracion') {
+    return { ObtenerAlmacenamiento: () => almacenamiento };
+  }
+  return cargarOriginal.call(this, solicitud, padre, principal);
+};
+const Servicio = require('../src/Servicios/SubirImagenServicio');
+const { SubirImagen } = require('../src/Controladores/SubirImagenControlador');
+const { Subir } = require('../src/FuncionIntermedia/SubirImagen');
+Module._load = cargarOriginal;
+
+const png = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lX8AAAAASUVORK5CYII=',
+  'base64'
+);
+
+test('guarda y elimina imágenes sin hacerlas públicas', async () => {
+  const ruta = await Servicio.SubirImagenAlmacenamiento(
+    { buffer: png, mimetype: 'image/png', originalname: '../../nombre.png' },
+    'empresa/logos'
+  );
+  assert.match(ruta, /^empresa\/logos\/[0-9a-f-]+\.png$/);
+  const guardado = archivos.get(ruta);
+  assert.deepEqual(guardado.buffer, png);
+  assert.equal(guardado.opciones.metadata.contentType, 'image/png');
+  assert.equal(guardado.opciones.metadata.cacheControl, 'private, no-store');
+  assert.equal(guardado.opciones.resumable, false);
+
+  await Servicio.EliminarImagenAlmacenamiento(ruta);
+  assert.equal(archivos.has(ruta), false);
+  await assert.rejects(Servicio.EliminarImagenAlmacenamiento(ruta), /Imagen inexistente/);
+});
+
+test('rechaza contenido y rutas inválidas antes de acceder al almacenamiento', async () => {
+  await assert.rejects(
+    Servicio.SubirImagenAlmacenamiento({ buffer: Buffer.from('texto'), mimetype: 'image/png' }),
+    { statusCode: 400 }
+  );
+  await assert.rejects(
+    Servicio.SubirImagenAlmacenamiento({ buffer: png, mimetype: 'image/png' }, '../privado'),
+    { statusCode: 400 }
+  );
+  assert.throws(() => Servicio.ObtenerArchivoImagen('../otra-carpeta/imagen.png'), {
+    statusCode: 400
+  });
+});
+
+test('el middleware y el controlador procesan el archivo y devuelven su ruta', async () => {
+  const app = Express();
+  app.post('/imagen', Subir.single('Imagen'), SubirImagen);
+  const servidor = await new Promise((resolve) => {
+    const instancia = app.listen(0, '127.0.0.1', () => resolve(instancia));
+  });
+  const url = `http://127.0.0.1:${servidor.address().port}/imagen`;
+  const formulario = (contenido, tipo) => {
+    const cuerpo = new FormData();
+    cuerpo.append('Imagen', new Blob([contenido], { type: tipo }), 'archivo.png');
+    return cuerpo;
+  };
+  try {
+    const respuesta = await fetch(url, {
+      method: 'POST',
+      body: formulario(png, 'image/png')
+    });
+    assert.equal(respuesta.status, 201);
+    const { data } = await respuesta.json();
+    assert.match(data.RutaImagen, /^imagenes\/[0-9a-f-]+\.png$/);
+    assert.ok(archivos.has(data.RutaImagen));
+
+    const tipoInvalido = await fetch(url, {
+      method: 'POST',
+      body: formulario(png, 'text/plain')
+    });
+    assert.equal(tipoInvalido.status, 400);
+
+    const demasiadoGrande = await fetch(url, {
+      method: 'POST',
+      body: formulario(Buffer.alloc(5 * 1024 * 1024 + 1), 'image/png')
+    });
+    assert.equal(demasiadoGrande.status, 400);
+    await Servicio.EliminarImagenAlmacenamiento(data.RutaImagen);
+  } finally {
+    await new Promise((resolve, reject) => servidor.close((error) => error ? reject(error) : resolve()));
+  }
+});

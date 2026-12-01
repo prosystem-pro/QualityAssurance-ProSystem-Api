@@ -1,5 +1,5 @@
 // ARCHIVO GENERADO AUTOMÁTICAMENTE — No editar manualmente
-// Generado el: 2026-11-26T16:44:55.153Z
+// Generado el: 2026-12-01T00:35:20.148Z
 // Nombre configurado en .env: Relaciones.js
 
 const Path = require('path');
@@ -11,6 +11,7 @@ const RutaModelos = Path.join(__dirname);
 const Carpeta = require(Path.join(RutaModelos, 'Carpeta.js'))(BaseDatos, Sequelize.DataTypes);
 const CasoPrueba = require(Path.join(RutaModelos, 'CasoPrueba.js'))(BaseDatos, Sequelize.DataTypes);
 const CasoPruebaPaso = require(Path.join(RutaModelos, 'CasoPruebaPaso.js'))(BaseDatos, Sequelize.DataTypes);
+const ComentarioEjecucionDetalle = require(Path.join(RutaModelos, 'ComentarioEjecucionDetalle.js'))(BaseDatos, Sequelize.DataTypes);
 const EjecucionPrueba = require(Path.join(RutaModelos, 'EjecucionPrueba.js'))(BaseDatos, Sequelize.DataTypes);
 const EjecucionPruebaDetalle = require(Path.join(RutaModelos, 'EjecucionPruebaDetalle.js'))(BaseDatos, Sequelize.DataTypes);
 const EjecucionPruebaPaso = require(Path.join(RutaModelos, 'EjecucionPruebaPaso.js'))(BaseDatos, Sequelize.DataTypes);
@@ -67,6 +68,15 @@ EjecucionPruebaDetalle.hasMany(EjecucionPruebaPaso, {
   as: 'EjecucionPruebaPaso_CodigoEjecucionPruebaDetalle'
 });
 
+ComentarioEjecucionDetalle.belongsTo(EjecucionPruebaDetalle, {
+  foreignKey: 'CodigoEjecucionPruebaDetalle',
+  as: 'EjecucionPruebaDetalle_CodigoEjecucionPruebaDetalle'
+});
+EjecucionPruebaDetalle.hasMany(ComentarioEjecucionDetalle, {
+  foreignKey: 'CodigoEjecucionPruebaDetalle',
+  as: 'ComentarioEjecucionDetalle_CodigoEjecucionPruebaDetalle'
+});
+
 EjecucionPruebaDetalle.belongsTo(ResultadoEjecucion, {
   foreignKey: 'CodigoResultadoEjecucion',
   as: 'ResultadoEjecucion_CodigoResultadoEjecucion'
@@ -119,6 +129,15 @@ EjecucionPrueba.belongsTo(Usuario, {
 Usuario.hasMany(EjecucionPrueba, {
   foreignKey: 'CodigoUsuario',
   as: 'EjecucionPrueba_CodigoUsuario'
+});
+
+ComentarioEjecucionDetalle.belongsTo(Usuario, {
+  foreignKey: 'CodigoUsuario',
+  as: 'Usuario_CodigoUsuario'
+});
+Usuario.hasMany(ComentarioEjecucionDetalle, {
+  foreignKey: 'CodigoUsuario',
+  as: 'ComentarioEjecucionDetalle_CodigoUsuario'
 });
 
 Usuario.belongsTo(Rol, {
@@ -269,6 +288,7 @@ module.exports = {
   Carpeta,
   CasoPrueba,
   CasoPruebaPaso,
+  ComentarioEjecucionDetalle,
   EjecucionPrueba,
   EjecucionPruebaDetalle,
   EjecucionPruebaPaso,

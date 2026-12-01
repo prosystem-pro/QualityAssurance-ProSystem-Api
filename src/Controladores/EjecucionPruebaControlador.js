@@ -148,7 +148,46 @@ const EliminarEjecucionPruebaDetalle = async (req, res) => {
   }
 };
 
+const AgregarComentariosDetalle = async (req, res) => {
+  try {
+    const { Codigo, CodigoDetalle } = req.params;
+    const Creado = await Servicio.AgregarComentariosDetalle(
+      Codigo, CodigoDetalle, req.body, req.query.CodigoEmpresa, req.Datos
+    );
+    return ResponderExito(res, 'Se guardó el comentario exitosamente.', Creado, 201);
+  } catch (error) {
+    return ManejarError(error, res, 'Error al agregar comentarios al caso');
+  }
+};
+
+const EditarComentarioDetalle = async (req, res) => {
+  try {
+    const { Codigo, CodigoDetalle, CodigoComentario } = req.params;
+    const Actualizado = await Servicio.EditarComentarioDetalle(
+      Codigo, CodigoDetalle, CodigoComentario, req.body, req.query.CodigoEmpresa, req.Datos
+    );
+    return ResponderExito(res, 'Se actualizó el comentario exitosamente.', Actualizado);
+  } catch (error) {
+    return ManejarError(error, res, 'Error al actualizar el comentario');
+  }
+};
+
+const EliminarComentarioDetalle = async (req, res) => {
+  try {
+    const { Codigo, CodigoDetalle, CodigoComentario } = req.params;
+    const Eliminado = await Servicio.EliminarComentarioDetalle(
+      Codigo, CodigoDetalle, CodigoComentario, req.query.CodigoEmpresa, req.Datos
+    );
+    return ResponderExito(res, 'Comentario eliminado exitosamente.', Eliminado);
+  } catch (error) {
+    return ManejarError(error, res, 'Error al eliminar el comentario');
+  }
+};
+
 module.exports = {
+  AgregarComentariosDetalle,
+  EditarComentarioDetalle,
+  EliminarComentarioDetalle,
   CrearEjecucionPruebaDetalleMultiple,
   ListadoResultadoEjecucion,
   ObtenerResultadoEjecucionPorCodigo,

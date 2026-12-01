@@ -6,6 +6,7 @@ const CrearModelo = (name) => ({ name, associations: {} });
 const EjecucionPrueba = CrearModelo('EjecucionPrueba');
 const EjecucionPruebaDetalle = CrearModelo('EjecucionPruebaDetalle');
 const EjecucionPruebaPaso = CrearModelo('EjecucionPruebaPaso');
+const ComentarioEjecucionDetalle = CrearModelo('ComentarioEjecucionDetalle');
 const ResultadoEjecucion = CrearModelo('ResultadoEjecucion');
 const CasoPrueba = CrearModelo('CasoPrueba');
 const CasoPruebaPaso = CrearModelo('CasoPruebaPaso');
@@ -28,6 +29,10 @@ Asociar(EjecucionPrueba, EjecucionPruebaDetalle, 'HasMany',
   'CodigoEjecucionPrueba', 'EjecucionPruebaDetalle_CodigoEjecucionPrueba');
 Asociar(EjecucionPruebaDetalle, EjecucionPruebaPaso, 'HasMany',
   'CodigoEjecucionPruebaDetalle', 'EjecucionPruebaPaso_CodigoEjecucionPruebaDetalle');
+Asociar(EjecucionPruebaDetalle, ComentarioEjecucionDetalle, 'HasMany',
+  'CodigoEjecucionPruebaDetalle', 'ComentarioEjecucionDetalle_CodigoEjecucionPruebaDetalle');
+Asociar(ComentarioEjecucionDetalle, Usuario, 'BelongsTo',
+  'CodigoUsuario', 'Usuario_CodigoUsuario');
 Asociar(EjecucionPruebaDetalle, CasoPrueba, 'BelongsTo',
   'CodigoCasoPrueba', 'CasoPrueba_CodigoCasoPrueba');
 Asociar(EjecucionPruebaDetalle, ResultadoEjecucion, 'BelongsTo',
@@ -60,6 +65,8 @@ const ConvertirAInstancia = (registro) => ({
 let datosEjecuciones = [];
 let datosDetalles = [];
 let datosPasos = [];
+let datosComentarios = [];
+let siguienteComentario = 1;
 let resultados = [];
 let casos = [];
 let pasosOriginales = [];
@@ -130,6 +137,22 @@ EjecucionPruebaPaso.bulkCreate = async (datos) => {
   datosPasos.push(...datos);
   return datos;
 };
+ComentarioEjecucionDetalle.bulkCreate = async (datos) => {
+  datosComentarios.push(...datos.map((dato) => ({
+    ...dato,
+    CodigoComentario: siguienteComentario++,
+    Estatus: 1
+  })));
+  return datos;
+};
+ComentarioEjecucionDetalle.findOne = async ({ where }) => {
+  const registro = datosComentarios.find((actual) =>
+    actual.CodigoComentario === where.CodigoComentario &&
+    actual.CodigoEjecucionPruebaDetalle === where.CodigoEjecucionPruebaDetalle &&
+    actual.Estatus === where.Estatus
+  );
+  return registro ? ConvertirAInstancia(registro) : null;
+};
 
 ResultadoEjecucion.findAll = async (opciones) => {
   opcionesCatalogo = opciones;
@@ -164,6 +187,7 @@ const relaciones = {
   EjecucionPrueba,
   EjecucionPruebaDetalle,
   EjecucionPruebaPaso,
+  ComentarioEjecucionDetalle,
   ResultadoEjecucion,
   CasoPrueba,
   CasoPruebaPaso,
@@ -188,6 +212,8 @@ const reiniciarDatos = () => {
   datosEjecuciones = [];
   datosDetalles = [];
   datosPasos = [];
+  datosComentarios = [];
+  siguienteComentario = 1;
   resultados = [
     { CodigoResultadoEjecucion: 1, Nombre: 'PASA', Estatus: 1 },
     { CodigoResultadoEjecucion: 2, Nombre: 'FALLA', Estatus: 1 },
@@ -336,6 +362,45 @@ test('usa GETDATE de SQL Server al actualizar la fecha del detalle', async () =>
 
   assert.equal(datosActualizarDetalle.CodigoResultadoEjecucion, 2);
   assert.equal(datosActualizarDetalle.FechaUltimaModificacion.fn, 'getdate');
+});
+
+test('guarda varios comentarios por detalle con su autor y solo el autor puede editarlos', async () => {
+  reiniciarDatos();
+  datosEjecuciones = [{
+    CodigoEjecucionPrueba: 100,
+    CodigoEmpresa: 7,
+    CodigoEstadoEjecucion: 1
+  }];
+  datosDetalles = [{
+    CodigoEjecucionPruebaDetalle: 200,
+    CodigoEjecucionPrueba: 100,
+    CodigoCasoPrueba: 10,
+    CodigoResultadoEjecucion: 1,
+    Estatus: 1
+  }];
+
+  await servicio.AgregarComentariosDetalle(100, 200, {
+    Comentarios: ['Primero', { Texto: ' Segundo ' }]
+  }, 7, admin);
+  assert.deepEqual(
+    datosComentarios.map((comentario) => [comentario.Texto, comentario.CodigoUsuario]),
+    [['Primero', 44], ['Segundo', 44]]
+  );
+
+  await assert.rejects(
+    servicio.AgregarComentariosDetalle(100, 200, { Comentarios: ['  '] }, 7, admin),
+    { message: 'Cada comentario debe tener un texto no vacío.' }
+  );
+  await assert.rejects(
+    servicio.EditarComentarioDetalle(100, 200, 1, { Texto: 'Cambio' }, 7,
+      { CodigoUsuario: 99, CodigoEmpresa: 7 }),
+    { message: 'Solo el autor puede editar este comentario.' }
+  );
+
+  await servicio.EditarComentarioDetalle(100, 200, 1, { Texto: 'Cambio' }, 7, admin);
+  assert.equal(datosComentarios[0].Texto, 'Cambio');
+  await servicio.EliminarComentarioDetalle(100, 200, 2, 7, admin);
+  assert.equal(datosComentarios[1].Estatus, 0);
 });
 
 test('administra el catálogo de resultados con nombre único y sin enviar estatus inválido', async () => {

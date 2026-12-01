@@ -2,6 +2,7 @@
   EjecucionPrueba,
   EjecucionPruebaDetalle,
   EjecucionPruebaPaso,
+  ComentarioEjecucionDetalle,
   ResultadoEjecucion,
   CasoPrueba,
   CasoPruebaPaso,
@@ -41,6 +42,12 @@ const AsociacionDetalles = () => ObtenerAsociacion(
 );
 const AsociacionPasos = () => ObtenerAsociacion(
   EjecucionPruebaDetalle, EjecucionPruebaPaso, 'HasMany', 'CodigoEjecucionPruebaDetalle'
+);
+const AsociacionComentarios = () => ObtenerAsociacion(
+  EjecucionPruebaDetalle, ComentarioEjecucionDetalle, 'HasMany', 'CodigoEjecucionPruebaDetalle'
+);
+const AsociacionUsuarioComentario = () => ObtenerAsociacion(
+  ComentarioEjecucionDetalle, Usuario, 'BelongsTo', 'CodigoUsuario'
 );
 const AsociacionCaso = () => ObtenerAsociacion(
   EjecucionPruebaDetalle, CasoPrueba, 'BelongsTo', 'CodigoCasoPrueba'
@@ -84,6 +91,17 @@ const CrearIncludesDetalle = () => [
     association: AsociacionUsuarioDetalle(),
     attributes: ['NombreUsuario'],
     required: false
+  },
+  {
+    association: AsociacionComentarios(),
+    separate: true,
+    where: { Estatus: 1 },
+    order: [['FechaCreacion', 'ASC'], ['CodigoComentario', 'ASC']],
+    include: [{
+      association: AsociacionUsuarioComentario(),
+      attributes: ['NombreUsuario'],
+      required: false
+    }]
   },
   {
     association: AsociacionPasos(),
@@ -224,6 +242,16 @@ const APlan = (Instancia) =>
     ? Instancia.get({ plain: true })
     : Instancia;
 
+const NormalizarComentario = (Instancia) => {
+  const Comentario = APlan(Instancia);
+  if (!Comentario) return Comentario;
+  const UsuarioComentario = AsociacionUsuarioComentario();
+  const NombreUsuario = Comentario[UsuarioComentario.as]?.NombreUsuario ?? null;
+  delete Comentario[UsuarioComentario.as];
+  Comentario.NombreUsuario = NombreUsuario;
+  return Comentario;
+};
+
 const NormalizarDetalle = (Instancia) => {
   const Detalle = APlan(Instancia);
   if (!Detalle) return Detalle;
@@ -231,6 +259,9 @@ const NormalizarDetalle = (Instancia) => {
   const Resultado = AsociacionResultadoDetalle();
   const UsuarioDetalle = AsociacionUsuarioDetalle();
   const Pasos = AsociacionPasos();
+  const Comentarios = AsociacionComentarios();
+  const ClaveComentarios = Detalle[Comentarios.as] || [];
+  delete Detalle[Comentarios.as];
   const ClaveCaso = Detalle[Caso.as];
   const ClaveResultado = Detalle[Resultado.as];
   const ClaveUsuario = Detalle[UsuarioDetalle.as];
@@ -249,6 +280,7 @@ const NormalizarDetalle = (Instancia) => {
   Detalle.CasoPrueba = ClaveCaso || null;
   Detalle.Resultado = ClaveResultado || null;
   Detalle.NombreUsuario = ClaveUsuario?.NombreUsuario ?? null;
+  Detalle.Comentarios = ClaveComentarios.map(NormalizarComentario);
   Detalle.Pasos = ClavePasos.map((InstanciaPaso) => {
     const Paso = APlan(InstanciaPaso);
     const CasoPaso = AsociacionCasoPaso();
@@ -582,8 +614,30 @@ const ValidarCasoEnEmpresa = async (CodigoCasoPrueba, CodigoEmpresa, Transaccion
   return Caso;
 };
 
+const ValidarTextoComentario = (Valor) => {
+  const Texto = typeof Valor === 'string' ? Valor : Valor?.Texto;
+  if (typeof Texto !== 'string' || Texto.trim() === '') {
+    throw LanzarError('Cada comentario debe tener un texto no vacío.', 400);
+  }
+  return Texto.trim();
+};
+
+// Acepta un arreglo de textos u objetos { Texto }; un solo valor se toma como un comentario.
+const NormalizarComentarios = (Comentarios) => {
+  if (Comentarios === undefined || Comentarios === null) return [];
+  const Lista = Array.isArray(Comentarios) ? Comentarios : [Comentarios];
+  return Lista.map(ValidarTextoComentario);
+};
+
+const CrearComentarios = async (Textos, CodigoEjecucionPruebaDetalle, CodigoUsuario, Transaccion) => {
+  if (Textos.length === 0) return;
+  await ComentarioEjecucionDetalle.bulkCreate(
+    Textos.map((Texto) => ({ CodigoEjecucionPruebaDetalle, CodigoUsuario, Texto })),
+    { transaction: Transaccion }
+  );
+};
+
 const ValidarDatosDetalle = (Datos) => {
-  ValidarTextoOpcional(Datos.Comentario, 'Comentario');
   ValidarTextoOpcional(Datos.ResultadoReal, 'ResultadoReal');
   ValidarTextoOpcional(Datos.EnlaceDefecto, 'EnlaceDefecto');
   const Tiempo = Datos.TiempoEjecucionSegundos === undefined ||
@@ -620,17 +674,20 @@ const CrearEjecucionPruebaDetalle = async (
       Transaccion
     );
     const TiempoEjecucionSegundos = ValidarDatosDetalle(Datos);
+    const Comentarios = NormalizarComentarios(Datos.Comentarios);
     const Pasos = await NormalizarPasosEjecucion(Datos.Pasos, CodigoCasoPrueba, Transaccion);
     const Detalle = await EjecucionPruebaDetalle.create({
       CodigoEjecucionPrueba,
       CodigoCasoPrueba,
       CodigoResultadoEjecucion,
       CodigoUsuario,
-      Comentario: Datos.Comentario ?? null,
       ResultadoReal: Datos.ResultadoReal ?? null,
       TiempoEjecucionSegundos: TiempoEjecucionSegundos ?? null,
       EnlaceDefecto: Datos.EnlaceDefecto ?? null
     }, { transaction: Transaccion });
+    await CrearComentarios(
+      Comentarios, Detalle.CodigoEjecucionPruebaDetalle, CodigoUsuario, Transaccion
+    );
 
     if (Pasos.length > 0) {
       await EjecucionPruebaPaso.bulkCreate(
@@ -681,10 +738,7 @@ const EditarEjecucionPruebaDetalle = async (
         Transaccion
       );
     }
-    if (Datos.Comentario !== undefined) {
-      ValidarTextoOpcional(Datos.Comentario, 'Comentario');
-      DatosActualizar.Comentario = Datos.Comentario;
-    }
+    const Comentarios = NormalizarComentarios(Datos.Comentarios);
     if (Datos.ResultadoReal !== undefined) {
       ValidarTextoOpcional(Datos.ResultadoReal, 'ResultadoReal');
       DatosActualizar.ResultadoReal = Datos.ResultadoReal;
@@ -700,6 +754,7 @@ const EditarEjecucionPruebaDetalle = async (
           : ValidarEntero(Datos.TiempoEjecucionSegundos, 'TiempoEjecucionSegundos', 0);
     }
     await Detalle.update(DatosActualizar, { transaction: Transaccion });
+    await CrearComentarios(Comentarios, CodigoEjecucionPruebaDetalle, CodigoUsuario, Transaccion);
 
     if (Object.prototype.hasOwnProperty.call(Datos, 'Pasos')) {
       const Caso = await ValidarCasoEnEmpresa(Detalle.CodigoCasoPrueba, CodigoEmpresa, Transaccion);
@@ -741,6 +796,104 @@ const EliminarEjecucionPruebaDetalle = async (
     if (!Detalle) throw LanzarError('El detalle no pertenece a esta ejecución.', 404);
     await Detalle.destroy({ transaction: Transaccion });
     return Detalle;
+  });
+};
+
+const ObtenerDetalleParaComentar = async (
+  Codigo, CodigoDetalle, CodigoEmpresaSolicitado, DatosUsuario, Transaccion
+) => {
+  const CodigoEmpresa = await ValidarAccesoEmpresa(CodigoEmpresaSolicitado, DatosUsuario);
+  const CodigoEjecucionPrueba = ValidarEntero(Codigo, 'Codigo');
+  const CodigoEjecucionPruebaDetalle = ValidarEntero(CodigoDetalle, 'CodigoDetalle');
+  await ValidarEjecucionEnProgreso(CodigoEjecucionPrueba, CodigoEmpresa, Transaccion);
+  const Detalle = await EjecucionPruebaDetalle.findOne({
+    where: { CodigoEjecucionPruebaDetalle, CodigoEjecucionPrueba, Estatus: 1 },
+    transaction: Transaccion
+  });
+  if (!Detalle) throw LanzarError('El detalle no pertenece a esta ejecución.', 404);
+  return CodigoEjecucionPruebaDetalle;
+};
+
+const ObtenerDetalleNormalizado = async (CodigoEjecucionPruebaDetalle, Transaccion) =>
+  NormalizarDetalle(await EjecucionPruebaDetalle.findOne({
+    where: { CodigoEjecucionPruebaDetalle },
+    include: CrearIncludesDetalle(),
+    transaction: Transaccion
+  }));
+
+const AgregarComentariosDetalle = async (
+  Codigo, CodigoDetalle, Datos, CodigoEmpresaSolicitado, DatosUsuario
+) => {
+  const CodigoUsuario = ObtenerCodigoUsuarioAutenticado(DatosUsuario);
+  const Textos = NormalizarComentarios(Datos?.Comentarios ?? Datos?.Texto);
+  if (Textos.length === 0) throw LanzarError('Debe enviar al menos un comentario.', 400);
+
+  return EjecucionPrueba.sequelize.transaction(async (Transaccion) => {
+    const CodigoEjecucionPruebaDetalle = await ObtenerDetalleParaComentar(
+      Codigo, CodigoDetalle, CodigoEmpresaSolicitado, DatosUsuario, Transaccion
+    );
+    await CrearComentarios(Textos, CodigoEjecucionPruebaDetalle, CodigoUsuario, Transaccion);
+    return ObtenerDetalleNormalizado(CodigoEjecucionPruebaDetalle, Transaccion);
+  });
+};
+
+const ObtenerComentarioActivo = async (CodigoComentario, CodigoEjecucionPruebaDetalle, Transaccion) => {
+  const Comentario = await ComentarioEjecucionDetalle.findOne({
+    where: {
+      CodigoComentario: ValidarEntero(CodigoComentario, 'CodigoComentario'),
+      CodigoEjecucionPruebaDetalle,
+      Estatus: 1
+    },
+    transaction: Transaccion
+  });
+  if (!Comentario) throw LanzarError('El comentario no pertenece a este detalle.', 404);
+  return Comentario;
+};
+
+const EditarComentarioDetalle = async (
+  Codigo, CodigoDetalle, CodigoComentario, Datos, CodigoEmpresaSolicitado, DatosUsuario
+) => {
+  const CodigoUsuario = ObtenerCodigoUsuarioAutenticado(DatosUsuario);
+  const Texto = ValidarTextoComentario(Datos?.Texto);
+
+  return EjecucionPrueba.sequelize.transaction(async (Transaccion) => {
+    const CodigoEjecucionPruebaDetalle = await ObtenerDetalleParaComentar(
+      Codigo, CodigoDetalle, CodigoEmpresaSolicitado, DatosUsuario, Transaccion
+    );
+    const Comentario = await ObtenerComentarioActivo(
+      CodigoComentario, CodigoEjecucionPruebaDetalle, Transaccion
+    );
+    if (Comentario.CodigoUsuario !== CodigoUsuario && !DatosUsuario?.SuperAdmin) {
+      throw LanzarError('Solo el autor puede editar este comentario.', 403);
+    }
+    await Comentario.update(
+      { Texto, FechaUltimaModificacion: fn('getdate') },
+      { transaction: Transaccion }
+    );
+    return ObtenerDetalleNormalizado(CodigoEjecucionPruebaDetalle, Transaccion);
+  });
+};
+
+const EliminarComentarioDetalle = async (
+  Codigo, CodigoDetalle, CodigoComentario, CodigoEmpresaSolicitado, DatosUsuario
+) => {
+  const CodigoUsuario = ObtenerCodigoUsuarioAutenticado(DatosUsuario);
+
+  return EjecucionPrueba.sequelize.transaction(async (Transaccion) => {
+    const CodigoEjecucionPruebaDetalle = await ObtenerDetalleParaComentar(
+      Codigo, CodigoDetalle, CodigoEmpresaSolicitado, DatosUsuario, Transaccion
+    );
+    const Comentario = await ObtenerComentarioActivo(
+      CodigoComentario, CodigoEjecucionPruebaDetalle, Transaccion
+    );
+    if (Comentario.CodigoUsuario !== CodigoUsuario && !DatosUsuario?.SuperAdmin) {
+      throw LanzarError('Solo el autor puede eliminar este comentario.', 403);
+    }
+    await Comentario.update(
+      { Estatus: 0, FechaUltimaModificacion: fn('getdate') },
+      { transaction: Transaccion }
+    );
+    return ObtenerDetalleNormalizado(CodigoEjecucionPruebaDetalle, Transaccion);
   });
 };
 
@@ -890,5 +1043,8 @@ module.exports = {
   EliminarEjecucionPrueba,
   CrearEjecucionPruebaDetalle,
   EditarEjecucionPruebaDetalle,
-  EliminarEjecucionPruebaDetalle
+  EliminarEjecucionPruebaDetalle,
+  AgregarComentariosDetalle,
+  EditarComentarioDetalle,
+  EliminarComentarioDetalle
 };

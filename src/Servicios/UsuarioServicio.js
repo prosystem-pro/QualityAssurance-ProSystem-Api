@@ -45,6 +45,8 @@ const Listado = async () => {
   return Usuarios.map(ConvertirRespuestaUsuario);
 };
 
+
+
 const Crear = async (Datos) => {
   if (!Datos || typeof Datos !== 'object' || Array.isArray(Datos)) {
     throw LanzarError('Datos inválidos para crear usuario', 400);
@@ -54,28 +56,55 @@ const Crear = async (Datos) => {
     throw LanzarError('La clave es obligatoria', 400); 
   }
 
+  if (!Datos.NombreUsuario || Datos.NombreUsuario.trim() === '') {
+    throw LanzarError('El usuario es obligatorio', 400); 
+  }
+
   if ('SuperAdmin' in Datos && Datos.SuperAdmin !== null) {
     throw LanzarError('No se puede asignar un valor a la columna Super Administrador', 400); 
   }
 
-  const CodigoRol = await ObtenerCodigoRolActivo(Datos.CodigoRol);
-
-  if (Datos.Correo && Datos.Correo.trim() !== '') {
-    const correoExistente = await Modelo.findOne({ 
-      where: { Correo: Datos.Correo } 
-    });
-    if (correoExistente) {
-      throw LanzarError('El correo electrónico ya se encuentra registrado', 400);
-    }
-  }
-
   const { Salt, Hash } = await EncriptarClave(Datos.Clave);
-  const DatosUsuario = { ...Datos, CodigoRol, ClaveHash: Hash, ClaveSalt: Salt };
+  const DatosUsuario = { ...Datos, ClaveHash: Hash, ClaveSalt: Salt };
   delete DatosUsuario.Clave;
 
   const Usuario = await Modelo.create(DatosUsuario);
   return ConvertirRespuestaUsuario(Usuario);
 };
+
+
+
+// const Crear = async (Datos) => {
+//   if (!Datos || typeof Datos !== 'object' || Array.isArray(Datos)) {
+//     throw LanzarError('Datos inválidos para crear usuario', 400);
+//   }
+
+//   if (!Datos.Clave) {
+//     throw LanzarError('La clave es obligatoria', 400); 
+//   }
+
+//   if ('SuperAdmin' in Datos && Datos.SuperAdmin !== null) {
+//     throw LanzarError('No se puede asignar un valor a la columna Super Administrador', 400); 
+//   }
+
+//   const CodigoRol = await ObtenerCodigoRolActivo(Datos.CodigoRol);
+
+//   if (Datos.Correo && Datos.Correo.trim() !== '') {
+//     const correoExistente = await Modelo.findOne({ 
+//       where: { Correo: Datos.Correo } 
+//     });
+//     if (correoExistente) {
+//       throw LanzarError('El correo electrónico ya se encuentra registrado', 400);
+//     }
+//   }
+
+//   const { Salt, Hash } = await EncriptarClave(Datos.Clave);
+//   const DatosUsuario = { ...Datos, CodigoRol, ClaveHash: Hash, ClaveSalt: Salt };
+//   delete DatosUsuario.Clave;
+
+//   const Usuario = await Modelo.create(DatosUsuario);
+//   return ConvertirRespuestaUsuario(Usuario);
+// };
 
 const Editar = async (Codigo, Datos) => {
   const Objeto = await Modelo.findOne({ 

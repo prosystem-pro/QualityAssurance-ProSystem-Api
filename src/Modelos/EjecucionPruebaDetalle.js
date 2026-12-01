@@ -39,10 +39,6 @@ module.exports = function(sequelize, DataTypes) {
         key: 'CodigoUsuario'
       }
     },
-    Comentario: {
-      type: DataTypes.TEXT,
-      allowNull: true
-    },
     ResultadoReal: {
       type: DataTypes.TEXT,
       allowNull: true
