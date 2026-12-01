@@ -1,5 +1,5 @@
 // ARCHIVO GENERADO AUTOMÁTICAMENTE — No editar manualmente
-// Generado el: 2026-12-01T05:23:02.143Z
+// Generado el: 2026-12-01T15:22:15.148Z
 // Nombre configurado en .env: Relaciones.js
 
 const Path = require('path');

@@ -5,6 +5,20 @@ const { LanzarError } = require('../Utilidades/ErrorServicios');
 
 const CodigoModelo = 'CodigoUsuario';
 
+const CamposObligatorios = {
+  NombreUsuario: 'Usuario',
+  Clave: 'Clave'
+};
+
+const EstaVacio = (Valor) =>
+  Valor === undefined || Valor === null || (typeof Valor === 'string' && Valor.trim() === '');
+
+const ValidarNombreUsuarioEnEdicion = (Datos) => {
+  if ('NombreUsuario' in Datos && EstaVacio(Datos.NombreUsuario)) {
+    throw LanzarError('Campos obligatorios: Usuario', 400);
+  }
+};
+
 const ObtenerCodigoRolActivo = async (CodigoRol) => {
   const Codigo = Number(CodigoRol);
   if (!Number.isInteger(Codigo) || Codigo <= 0) {
@@ -52,20 +66,21 @@ const Crear = async (Datos) => {
     throw LanzarError('Datos inválidos para crear usuario', 400);
   }
 
-  if (!Datos.Clave) {
-    throw LanzarError('La clave es obligatoria', 400); 
-  }
-
-  if (!Datos.NombreUsuario || Datos.NombreUsuario.trim() === '') {
-    throw LanzarError('El usuario es obligatorio', 400); 
+  const Faltantes = Object.entries(CamposObligatorios)
+    .filter(([Campo]) => EstaVacio(Datos[Campo]))
+    .map(([, Etiqueta]) => Etiqueta);
+  if (Faltantes.length > 0) {
+    throw LanzarError(`Campos obligatorios: ${Faltantes.join(', ')}`, 400);
   }
 
   if ('SuperAdmin' in Datos && Datos.SuperAdmin !== null) {
     throw LanzarError('No se puede asignar un valor a la columna Super Administrador', 400); 
   }
 
+  const CodigoRol = await ObtenerCodigoRolActivo(Datos.CodigoRol);
+
   const { Salt, Hash } = await EncriptarClave(Datos.Clave);
-  const DatosUsuario = { ...Datos, ClaveHash: Hash, ClaveSalt: Salt };
+  const DatosUsuario = { ...Datos, CodigoRol, ClaveHash: Hash, ClaveSalt: Salt };
   delete DatosUsuario.Clave;
 
   const Usuario = await Modelo.create(DatosUsuario);
@@ -116,6 +131,7 @@ const Editar = async (Codigo, Datos) => {
   }
 
   const DatosActualizados = { ...Datos };
+  ValidarNombreUsuarioEnEdicion(DatosActualizados);
 
   if ('SuperAdmin' in Datos) {
     if (Objeto.SuperAdmin !== null) {

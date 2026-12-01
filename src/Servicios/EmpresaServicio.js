@@ -6,6 +6,27 @@ const { randomUUID } = require('crypto');
 const CodigoModelo = 'CodigoEmpresa';
 const NombreModelo = 'NombreEmpresa'; 
 
+const CamposObligatorios = {
+  NombreEmpresa: 'Nombre de la empresa',
+  Direccion: 'Dirección',
+  Telefono: 'Teléfono'
+};
+
+const EstaVacio = (Valor) =>
+  Valor === undefined || Valor === null || (typeof Valor === 'string' && Valor.trim() === '');
+
+const ValidarDatosObligatorios = (Datos, EsCreacion) => {
+  if (!Datos || typeof Datos !== 'object' || Array.isArray(Datos)) {
+    throw LanzarError('Datos inválidos para la empresa', 400);
+  }
+  const Faltantes = Object.entries(CamposObligatorios)
+    .filter(([Campo]) => (EsCreacion || Campo in Datos) && EstaVacio(Datos[Campo]))
+    .map(([, Etiqueta]) => Etiqueta);
+  if (Faltantes.length > 0) {
+    throw LanzarError(`Campos obligatorios: ${Faltantes.join(', ')}`, 400);
+  }
+};
+
 const GenerarCodigoExterno = async (NombreEmpresa, CodigoEmpresa = null) => {
   const PrimerNombre = String(NombreEmpresa || 'EMPRESA')
     .trim()
@@ -39,6 +60,7 @@ const Listado = async () => {
 };
 
 const Crear = async (Datos) => {
+  ValidarDatosObligatorios(Datos, true);
   const DatosEmpresa = { ...Datos };
   DatosEmpresa.CodigoExterno = await GenerarCodigoExterno(Datos.NombreEmpresa);
   return await Empresa.create(DatosEmpresa);
@@ -53,6 +75,7 @@ const ObtenerPorCodigo = async (Codigo) => {
 };
 
 const Editar = async (Codigo, Datos) => {
+  ValidarDatosObligatorios(Datos, false);
   const Objeto = await Empresa.findOne({ 
     where: { [CodigoModelo]: Codigo } 
   });

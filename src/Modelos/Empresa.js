@@ -26,8 +26,7 @@ module.exports = function(sequelize, DataTypes) {
     },
     NIT: {
       type: DataTypes.STRING(32),
-      allowNull: true,
-      unique: "Uq_AdEmpresa_NIT"
+      allowNull: true
     },
     NombrePropietario: {
       type: DataTypes.STRING(64),
