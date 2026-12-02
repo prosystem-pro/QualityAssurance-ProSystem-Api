@@ -10,6 +10,8 @@ var _EjecucionPruebaPaso = require("./EjecucionPruebaPaso");
 var _Empresa = require("./Empresa");
 var _EstadoCaso = require("./EstadoCaso");
 var _Incidencia = require("./Incidencia");
+var _IncidenciaEvento = require("./IncidenciaEvento");
+var _IncidenciaLectura = require("./IncidenciaLectura");
 var _IncidenciaUsuario = require("./IncidenciaUsuario");
 var _Pagos = require("./Pagos");
 var _Permiso = require("./Permiso");
@@ -35,6 +37,8 @@ function initModels(sequelize) {
   var Empresa = _Empresa(sequelize, DataTypes);
   var EstadoCaso = _EstadoCaso(sequelize, DataTypes);
   var Incidencia = _Incidencia(sequelize, DataTypes);
+  var IncidenciaEvento = _IncidenciaEvento(sequelize, DataTypes);
+  var IncidenciaLectura = _IncidenciaLectura(sequelize, DataTypes);
   var IncidenciaUsuario = _IncidenciaUsuario(sequelize, DataTypes);
   var Pagos = _Pagos(sequelize, DataTypes);
   var Permiso = _Permiso(sequelize, DataTypes);
@@ -80,6 +84,10 @@ function initModels(sequelize) {
   Usuario.hasMany(EjecucionPrueba, { as: "EjecucionPruebas", foreignKey: "CodigoUsuario"});
   EjecucionPruebaDetalle.belongsTo(Usuario, { as: "CodigoUsuario_Usuario", foreignKey: "CodigoUsuario"});
   Usuario.hasMany(EjecucionPruebaDetalle, { as: "EjecucionPruebaDetalles", foreignKey: "CodigoUsuario"});
+  IncidenciaEvento.belongsTo(Usuario, { as: "CodigoUsuario_Usuario", foreignKey: "CodigoUsuario"});
+  Usuario.hasMany(IncidenciaEvento, { as: "IncidenciaEventos", foreignKey: "CodigoUsuario"});
+  IncidenciaLectura.belongsTo(Usuario, { as: "CodigoUsuario_Usuario", foreignKey: "CodigoUsuario"});
+  Usuario.hasMany(IncidenciaLectura, { as: "IncidenciaLecturas", foreignKey: "CodigoUsuario"});
   IncidenciaUsuario.belongsTo(Usuario, { as: "CodigoUsuario_Usuario", foreignKey: "CodigoUsuario"});
   Usuario.hasMany(IncidenciaUsuario, { as: "IncidenciaUsuarios", foreignKey: "CodigoUsuario"});
   IncidenciaUsuario.belongsTo(Usuario, { as: "CodigoUsuarioAsignador_Usuario", foreignKey: "CodigoUsuarioAsignador"});
@@ -106,8 +114,14 @@ function initModels(sequelize) {
   EjecucionPruebaDetalle.hasMany(Incidencia, { as: "Incidencia", foreignKey: "CodigoEjecucionPruebaDetalle"});
   CasoPrueba.belongsTo(EstadoCaso, { as: "CodigoEstadoCaso_EstadoCaso", foreignKey: "CodigoEstadoCaso"});
   EstadoCaso.hasMany(CasoPrueba, { as: "CasoPruebas", foreignKey: "CodigoEstadoCaso"});
+  IncidenciaEvento.belongsTo(Incidencia, { as: "CodigoIncidencia_Incidencium", foreignKey: "CodigoIncidencia"});
+  Incidencia.hasMany(IncidenciaEvento, { as: "IncidenciaEventos", foreignKey: "CodigoIncidencia"});
   IncidenciaUsuario.belongsTo(Incidencia, { as: "CodigoIncidencia_Incidencium", foreignKey: "CodigoIncidencia"});
   Incidencia.hasMany(IncidenciaUsuario, { as: "IncidenciaUsuarios", foreignKey: "CodigoIncidencia"});
+  IncidenciaLectura.belongsTo(IncidenciaEvento, { as: "CodigoIncidencia_IncidenciaEvento", foreignKey: "CodigoIncidencia"});
+  IncidenciaEvento.hasMany(IncidenciaLectura, { as: "IncidenciaLecturas", foreignKey: "CodigoIncidencia"});
+  IncidenciaLectura.belongsTo(IncidenciaEvento, { as: "UltimoEventoLeido_IncidenciaEvento", foreignKey: "UltimoEventoLeido"});
+  IncidenciaEvento.hasMany(IncidenciaLectura, { as: "UltimoEventoLeido_IncidenciaLecturas", foreignKey: "UltimoEventoLeido"});
   CasoPrueba.belongsTo(Prioridad, { as: "CodigoPrioridad_Prioridad", foreignKey: "CodigoPrioridad"});
   Prioridad.hasMany(CasoPrueba, { as: "CasoPruebas", foreignKey: "CodigoPrioridad"});
   Incidencia.belongsTo(Prioridad, { as: "CodigoPrioridad_Prioridad", foreignKey: "CodigoPrioridad"});
@@ -131,6 +145,8 @@ function initModels(sequelize) {
     Empresa,
     EstadoCaso,
     Incidencia,
+    IncidenciaEvento,
+    IncidenciaLectura,
     IncidenciaUsuario,
     Pagos,
     Permiso,

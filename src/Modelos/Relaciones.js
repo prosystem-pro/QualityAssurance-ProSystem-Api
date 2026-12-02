@@ -1,5 +1,5 @@
 // ARCHIVO GENERADO AUTOMÁTICAMENTE — No editar manualmente
-// Generado el: 2026-12-01T17:10:55.426Z
+// Generado el: 2026-12-02T18:47:24.073Z
 // Nombre configurado en .env: Relaciones.js
 
 const Path = require('path');
@@ -19,6 +19,8 @@ const EjecucionPruebaPaso = require(Path.join(RutaModelos, 'EjecucionPruebaPaso.
 const Empresa = require(Path.join(RutaModelos, 'Empresa.js'))(BaseDatos, Sequelize.DataTypes);
 const EstadoCaso = require(Path.join(RutaModelos, 'EstadoCaso.js'))(BaseDatos, Sequelize.DataTypes);
 const Incidencia = require(Path.join(RutaModelos, 'Incidencia.js'))(BaseDatos, Sequelize.DataTypes);
+const IncidenciaEvento = require(Path.join(RutaModelos, 'IncidenciaEvento.js'))(BaseDatos, Sequelize.DataTypes);
+const IncidenciaLectura = require(Path.join(RutaModelos, 'IncidenciaLectura.js'))(BaseDatos, Sequelize.DataTypes);
 const IncidenciaUsuario = require(Path.join(RutaModelos, 'IncidenciaUsuario.js'))(BaseDatos, Sequelize.DataTypes);
 const Pago = require(Path.join(RutaModelos, 'Pago.js'))(BaseDatos, Sequelize.DataTypes);
 const Pagos = require(Path.join(RutaModelos, 'Pagos.js'))(BaseDatos, Sequelize.DataTypes);
@@ -188,6 +190,24 @@ Usuario.hasMany(IncidenciaUsuario, {
   as: 'IncidenciaUsuario_CodigoUsuarioAsignador'
 });
 
+IncidenciaEvento.belongsTo(Usuario, {
+  foreignKey: 'CodigoUsuario',
+  as: 'Usuario_CodigoUsuario'
+});
+Usuario.hasMany(IncidenciaEvento, {
+  foreignKey: 'CodigoUsuario',
+  as: 'IncidenciaEvento_CodigoUsuario'
+});
+
+IncidenciaLectura.belongsTo(Usuario, {
+  foreignKey: 'CodigoUsuario',
+  as: 'Usuario_CodigoUsuario'
+});
+Usuario.hasMany(IncidenciaLectura, {
+  foreignKey: 'CodigoUsuario',
+  as: 'IncidenciaLectura_CodigoUsuario'
+});
+
 Usuario.belongsTo(Rol, {
   foreignKey: 'CodigoRol',
   as: 'Rol_CodigoRol'
@@ -242,6 +262,24 @@ Incidencia.hasMany(IncidenciaUsuario, {
   as: 'IncidenciaUsuario_CodigoIncidencia'
 });
 
+IncidenciaEvento.belongsTo(Incidencia, {
+  foreignKey: 'CodigoIncidencia',
+  as: 'Incidencia_CodigoIncidencia'
+});
+Incidencia.hasMany(IncidenciaEvento, {
+  foreignKey: 'CodigoIncidencia',
+  as: 'IncidenciaEvento_CodigoIncidencia'
+});
+
+IncidenciaLectura.belongsTo(Incidencia, {
+  foreignKey: 'CodigoIncidencia',
+  as: 'Incidencia_CodigoIncidencia'
+});
+Incidencia.hasMany(IncidenciaLectura, {
+  foreignKey: 'CodigoIncidencia',
+  as: 'IncidenciaLectura_CodigoIncidencia'
+});
+
 EjecucionPruebaPaso.belongsTo(CasoPruebaPaso, {
   foreignKey: 'CodigoCasoPruebaPaso',
   as: 'CasoPruebaPaso_CodigoCasoPruebaPaso'
@@ -267,6 +305,24 @@ CasoPruebaPaso.belongsTo(CasoPrueba, {
 CasoPrueba.hasMany(CasoPruebaPaso, {
   foreignKey: 'CodigoCasoPrueba',
   as: 'CasoPruebaPaso_CodigoCasoPrueba'
+});
+
+IncidenciaLectura.belongsTo(IncidenciaEvento, {
+  foreignKey: 'UltimoEventoLeido',
+  as: 'IncidenciaEvento_UltimoEventoLeido'
+});
+IncidenciaEvento.hasMany(IncidenciaLectura, {
+  foreignKey: 'UltimoEventoLeido',
+  as: 'IncidenciaLectura_UltimoEventoLeido'
+});
+
+IncidenciaLectura.belongsTo(IncidenciaEvento, {
+  foreignKey: 'CodigoIncidencia',
+  as: 'IncidenciaEvento_CodigoIncidencia'
+});
+IncidenciaEvento.hasMany(IncidenciaLectura, {
+  foreignKey: 'CodigoIncidencia',
+  as: 'IncidenciaLectura_CodigoIncidencia'
 });
 
 UsuarioEmpresa.belongsTo(Empresa, {
@@ -362,6 +418,8 @@ module.exports = {
   Empresa,
   EstadoCaso,
   Incidencia,
+  IncidenciaEvento,
+  IncidenciaLectura,
   IncidenciaUsuario,
   Pago,
   Pagos,

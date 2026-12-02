@@ -5,6 +5,7 @@ const { Op } = require('sequelize');
 
 const CrearModelo = (name) => ({ name, associations: {} });
 const Incidencia = CrearModelo('Incidencia');
+const IncidenciaEvento = CrearModelo('IncidenciaEvento');
 const IncidenciaUsuario = CrearModelo('IncidenciaUsuario');
 const EjecucionPrueba = CrearModelo('EjecucionPrueba');
 const EjecucionPruebaDetalle = CrearModelo('EjecucionPruebaDetalle');
@@ -58,9 +59,11 @@ let rolesPorCodigo;
 let detalles;
 let filtrosListado;
 let siguienteIncidencia;
+let eventos;
 
 const Reiniciar = () => {
   incidencias = [];
+  eventos = [];
   asignaciones = [];
   siguienteIncidencia = 1;
   filtrosListado = undefined;
@@ -75,7 +78,11 @@ const Reiniciar = () => {
 };
 
 const Transaccion = async (ejecutar) => ejecutar({ id: 'tx' });
-Incidencia.sequelize = { transaction: Transaccion };
+Incidencia.sequelize = {
+  transaction: Transaccion,
+  query: async () => [{ CodigoIncidencia: 1 }]
+};
+IncidenciaEvento.create = async (datos) => { eventos.push(datos); };
 
 Empresa.findOne = async () => ({ CodigoEmpresa: 1 });
 Usuario.findOne = async ({ where }) => ({ CodigoUsuario: where.CodigoUsuario });
@@ -91,7 +98,7 @@ Usuario.findAll = async ({ where }) => {
   return usuarios.filter((u) => codigos.includes(u.CodigoUsuario));
 };
 UsuarioEmpresa.findAll = async ({ where }) => {
-  const codigos = where.CodigoUsuario[Op.in];
+  const codigos = where.CodigoUsuario ? where.CodigoUsuario[Op.in] : enEmpresa;
   return enEmpresa.filter((c) => codigos.includes(c)).map((CodigoUsuario) => ({ CodigoUsuario }));
 };
 
@@ -148,7 +155,7 @@ const cargarOriginal = Module._load;
 Module._load = function(solicitud, padre, principal) {
   if (solicitud === '../Modelos/Relaciones') {
     return {
-      Incidencia, IncidenciaUsuario, EjecucionPrueba, EjecucionPruebaDetalle,
+      Incidencia, IncidenciaEvento, IncidenciaUsuario, EjecucionPrueba, EjecucionPruebaDetalle,
       ComentarioEjecucionDetalle, ComentarioEjecucionImagen, ResultadoEjecucion,
       CasoPrueba, Carpeta, Prioridad, Rol, Empresa, UsuarioEmpresa, Usuario
     };
@@ -223,6 +230,22 @@ test('valida el estado al cambiarlo', async () => {
   const actualizada = await Servicio.CambiarEstadoIncidencia(1, { Estado: 3 }, 1, Admin);
   assert.equal(actualizada.Estado, 3);
   assert.equal(actualizada.NombreEstado, 'Resuelta');
+  assert.deepEqual(eventos, [{ CodigoIncidencia: 1, EstadoAnterior: 1, EstadoNuevo: 3, CodigoUsuario: 1 }]);
+  await Servicio.CambiarEstadoIncidencia(1, { Estado: 3 }, 1, Admin);
+  assert.equal(eventos.length, 1);
+});
+
+test('no actualiza el estado si falla el registro del evento', async () => {
+  Reiniciar();
+  await Servicio.CrearIncidencia(Datos, 1, Admin);
+  const crearEvento = IncidenciaEvento.create;
+  IncidenciaEvento.create = async () => { throw new Error('Error al guardar evento'); };
+  try {
+    await assert.rejects(Servicio.CambiarEstadoIncidencia(1, { Estado: 2 }, 1, Admin), /Error al guardar evento/);
+    assert.equal(incidencias[0].Estado, 1);
+  } finally {
+    IncidenciaEvento.create = crearEvento;
+  }
 });
 
 test('un desarrollador solo accede a las incidencias que tiene asignadas', async () => {
@@ -257,4 +280,12 @@ test('filtra por estado, prioridad y fecha', async () => {
 
   await assert.rejects(Servicio.ListadoIncidencia({ Estado: '9' }, 1, Admin), { statusCode: 400 });
   await assert.rejects(Servicio.ListadoIncidencia({ FechaDesde: 'x' }, 1, Admin), { statusCode: 400 });
+});
+
+test('lista solo desarrolladores de la empresa con los campos que necesita el front', async () => {
+  Reiniciar();
+  const lista = await Servicio.ListadoDesarrolladores(1, Admin);
+  assert.deepEqual(lista.map((u) => u.CodigoUsuario), [5]);
+  assert.deepEqual(Object.keys(lista[0]).sort(),
+    ['ApellidoCompleto', 'CodigoUsuario', 'NombreCompleto', 'NombreUsuario']);
 });

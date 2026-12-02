@@ -1,5 +1,6 @@
 const {
   Incidencia,
+  IncidenciaEvento,
   IncidenciaUsuario,
   EjecucionPrueba,
   EjecucionPruebaDetalle,
@@ -22,16 +23,10 @@ const {
 } = require('./EjecucionPruebaServicio');
 const { Op, fn } = require('sequelize');
 const { randomBytes } = require('crypto');
+const BloquearIncidencia = require('./BloquearIncidencia');
+const EstadosIncidencia = require('../Utilidades/EstadosIncidencia');
 
 const EstatusVisibles = { [Op.in]: [1, 2] };
-
-const EstadosIncidencia = {
-  1: 'Abierta',
-  2: 'En análisis',
-  3: 'Resuelta',
-  4: 'Cerrada',
-  5: 'Reabierta'
-};
 
 const AtributosUsuario = ['CodigoUsuario', 'NombreUsuario', 'NombreCompleto', 'ApellidoCompleto'];
 
@@ -370,6 +365,41 @@ const ListarIncidencias = async (Filtros, CodigoEmpresaSolicitado, DatosUsuario,
   return Registros.map(NormalizarIncidencia);
 };
 
+const ListadoDesarrolladores = async (CodigoEmpresaSolicitado, DatosUsuario) => {
+  const CodigoEmpresa = await ValidarAccesoEmpresa(CodigoEmpresaSolicitado, DatosUsuario);
+
+  const Asociaciones = await UsuarioEmpresa.findAll({
+    where: { CodigoEmpresa, Estatus: EstatusVisibles },
+    attributes: ['CodigoUsuario']
+  });
+  const Codigos = Asociaciones.map((Registro) => Registro.CodigoUsuario);
+  if (Codigos.length === 0) return [];
+
+  const Usuarios = await Usuario.findAll({
+    where: { CodigoUsuario: { [Op.in]: Codigos }, Estatus: 1 },
+    attributes: AtributosUsuario,
+    include: [{
+      association: AsociacionRolUsuario(),
+      required: true,
+      where: { Estatus: 1 },
+      attributes: ['CodigoRol', 'NombreRol']
+    }],
+    order: [['NombreUsuario', 'ASC']]
+  });
+
+  return Usuarios
+    .filter((Registro) => EsNombreRolDesarrollador(Registro[AsociacionRolUsuario().as]?.NombreRol))
+    .map((Registro) => {
+      const Datos = APlan(Registro);
+      return {
+        CodigoUsuario: Datos.CodigoUsuario,
+        NombreUsuario: Datos.NombreUsuario,
+        NombreCompleto: Datos.NombreCompleto,
+        ApellidoCompleto: Datos.ApellidoCompleto
+      };
+    });
+};
+
 const ListadoIncidencia = (Filtros, CodigoEmpresaSolicitado, DatosUsuario) =>
   ListarIncidencias(Filtros, CodigoEmpresaSolicitado, DatosUsuario, false);
 
@@ -662,10 +692,24 @@ const CambiarEstadoIncidencia = async (Codigo, Datos, CodigoEmpresaSolicitado, D
   const CodigoEmpresa = await ValidarAccesoEmpresa(CodigoEmpresaSolicitado, DatosUsuario);
   const CodigoIncidencia = ValidarEntero(Codigo, 'Codigo');
   const Estado = ValidarEstado(Datos?.Estado);
+  const CodigoUsuario = ObtenerCodigoUsuarioAutenticado(DatosUsuario);
 
   await ValidarAsignadoSiDesarrollador(CodigoIncidencia, DatosUsuario);
-  const Registro = await BuscarIncidencia(CodigoIncidencia, CodigoEmpresa);
-  await ActualizarModificacion(Registro, { Estado });
+  await BuscarIncidencia(CodigoIncidencia, CodigoEmpresa);
+  await Incidencia.sequelize.transaction(async (Transaccion) => {
+    await BloquearIncidencia(CodigoIncidencia, Transaccion);
+    await ValidarAsignadoSiDesarrollador(CodigoIncidencia, DatosUsuario, Transaccion);
+    const Registro = await BuscarIncidencia(CodigoIncidencia, CodigoEmpresa, Transaccion);
+    if (Registro.Estado !== Estado) {
+      await IncidenciaEvento.create({
+        CodigoIncidencia,
+        EstadoAnterior: Registro.Estado,
+        EstadoNuevo: Estado,
+        CodigoUsuario
+      }, { transaction: Transaccion });
+      await ActualizarModificacion(Registro, { Estado }, Transaccion);
+    }
+  });
   return ObtenerIncidenciaPorCodigo(CodigoIncidencia, CodigoEmpresa, DatosUsuario);
 };
 
@@ -704,6 +748,7 @@ const RetirarAsignacion = async (Codigo, CodigoUsuarioSolicitado, CodigoEmpresaS
 };
 
 module.exports = {
+  ListadoDesarrolladores,
   ListadoIncidencia,
   ListadoIncidenciaAsignadas,
   ObtenerIncidenciaPorCodigo,

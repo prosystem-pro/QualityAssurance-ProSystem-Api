@@ -2,6 +2,15 @@ const Servicio = require('../Servicios/IncidenciaServicio');
 const ManejarError = require('../Utilidades/ErrorControladores');
 const ResponderExito = require('../Utilidades/RespuestaExitosaControlador');
 
+const ListadoDesarrolladores = async (req, res) => {
+  try {
+    const Objeto = await Servicio.ListadoDesarrolladores(req.query.CodigoEmpresa, req.Datos);
+    return ResponderExito(res, 'Listado obtenido correctamente.', Objeto || []);
+  } catch (error) {
+    return ManejarError(error, res, 'Error al obtener los desarrolladores');
+  }
+};
+
 const ListadoIncidencia = async (req, res) => {
   try {
     const Objeto = await Servicio.ListadoIncidencia(req.query, req.query.CodigoEmpresa, req.Datos);
@@ -90,6 +99,7 @@ const RetirarAsignacion = async (req, res) => {
 };
 
 module.exports = {
+  ListadoDesarrolladores,
   ListadoIncidencia,
   ListadoIncidenciaAsignadas,
   ObtenerIncidenciaPorCodigo,
