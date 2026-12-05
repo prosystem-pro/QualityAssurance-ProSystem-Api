@@ -27,7 +27,7 @@ const PermisosPorRecurso = {
     'CrearDetalleEjecucionPrueba', 'EditarDetalleEjecucionPrueba', 'EliminarDetalleEjecucionPrueba'
   ],
   Incidencia: [
-    'ListadoIncidencia', 'ListadoMisIncidencias', 'VerIncidencia', 'CrearIncidencia', 'EditarIncidencia',
+    'ListadoPrioridad', 'ListadoIncidencia', 'ListadoMisIncidencias', 'VerIncidencia', 'CrearIncidencia', 'EditarIncidencia',
     'CambiarEstadoIncidencia', 'AsignarIncidencia', 'RetirarAsignacionIncidencia'
   ]
 };

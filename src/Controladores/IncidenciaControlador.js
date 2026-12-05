@@ -1,6 +1,19 @@
 const Servicio = require('../Servicios/IncidenciaServicio');
 const ManejarError = require('../Utilidades/ErrorControladores');
 const ResponderExito = require('../Utilidades/RespuestaExitosaControlador');
+const ResponderImagen = require('../Utilidades/ResponderImagenControlador');
+
+const ObtenerImagenIncidencia = async (req, res) => {
+  try {
+    const { Codigo, CodigoComentario, CodigoImagen } = req.params;
+    const Imagen = await Servicio.ObtenerImagenIncidencia(
+      Codigo, CodigoComentario, CodigoImagen, req.query.CodigoEmpresa, req.Datos
+    );
+    return await ResponderImagen(res, Imagen);
+  } catch (error) {
+    return ManejarError(error, res, 'Error al obtener la imagen de la incidencia');
+  }
+};
 
 const ListadoDesarrolladores = async (req, res) => {
   try {
@@ -99,6 +112,7 @@ const RetirarAsignacion = async (req, res) => {
 };
 
 module.exports = {
+  ObtenerImagenIncidencia,
   ListadoDesarrolladores,
   ListadoIncidencia,
   ListadoIncidenciaAsignadas,

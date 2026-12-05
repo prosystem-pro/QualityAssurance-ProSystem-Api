@@ -1,6 +1,7 @@
 const Servicio = require('../Servicios/EjecucionPruebaServicio');
 const ManejarError = require('../Utilidades/ErrorControladores');
 const ResponderExito = require('../Utilidades/RespuestaExitosaControlador');
+const ResponderImagen = require('../Utilidades/ResponderImagenControlador');
 
 const ListadoResultadoEjecucion = async (req, res) => {
   try {
@@ -202,25 +203,7 @@ const ObtenerImagenComentario = async (req, res) => {
     const Imagen = await Servicio.ObtenerImagenComentario(
       Codigo, CodigoDetalle, CodigoComentario, CodigoImagen, req.query.CodigoEmpresa, req.Datos
     );
-    res.set({
-      'Content-Type': Imagen.TipoContenido,
-      'Cache-Control': 'private, no-store',
-      'X-Content-Type-Options': 'nosniff'
-    });
-    return await new Promise((resolve) => {
-      const Flujo = Imagen.Archivo.createReadStream();
-      Flujo.on('error', (error) => {
-        if (res.headersSent) {
-          res.destroy(error);
-        } else {
-          res.removeHeader('Content-Type');
-          ManejarError(error, res, 'Error al obtener la imagen del comentario');
-        }
-        resolve();
-      });
-      Flujo.on('end', resolve);
-      Flujo.pipe(res);
-    });
+    return await ResponderImagen(res, Imagen);
   } catch (error) {
     return ManejarError(error, res, 'Error al obtener la imagen del comentario');
   }

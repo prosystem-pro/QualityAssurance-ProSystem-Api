@@ -7,7 +7,9 @@ const Tabla = 'Incidencia';
 const VerificarToken = require('../FuncionIntermedia/VerificarToken');
 const VerificarPermisos = require('../FuncionIntermedia/VerificarPermisos');
 const VerificarAlgunPermiso = require('../FuncionIntermedia/VerificarAlgunPermiso');
+const { ListadoPrioridad } = require('../Controladores/CasosDePruebaControlador');
 const {
+  ObtenerImagenIncidencia,
   ListadoDesarrolladores,
   ListadoIncidencia,
   ListadoIncidenciaAsignadas,
@@ -21,8 +23,10 @@ const {
 } = require('../Controladores/IncidenciaControlador');
 
 Router.get(`/${ModeloIncidencia}/desarrolladores`, VerificarToken, VerificarAlgunPermiso(['CrearIncidencia', 'AsignarIncidencia'], Tabla), ListadoDesarrolladores);
+Router.get(`/${ModeloIncidencia}/prioridades`, VerificarToken, VerificarPermisos('ListadoPrioridad', Tabla), ListadoPrioridad);
 Router.get(`/${ModeloIncidencia}/listado`, VerificarToken, VerificarPermisos('ListadoIncidencia', Tabla), ListadoIncidencia);
 Router.get(`/${ModeloIncidencia}/mis-asignadas`, VerificarToken, VerificarPermisos('ListadoMisIncidencias', Tabla), ListadoIncidenciaAsignadas);
+Router.get(`/${ModeloIncidencia}/:Codigo/comentarios/:CodigoComentario/imagenes/:CodigoImagen`, VerificarToken, VerificarPermisos('VerIncidencia', Tabla), ObtenerImagenIncidencia);
 Router.get(`/${ModeloIncidencia}/:Codigo/historial-caso`, VerificarToken, VerificarPermisos('VerIncidencia', Tabla), ObtenerHistorialCaso);
 Router.get(`/${ModeloIncidencia}/:Codigo`, VerificarToken, VerificarPermisos('VerIncidencia', Tabla), ObtenerIncidenciaPorCodigo);
 Router.post(`/${ModeloIncidencia}/crear`, VerificarToken, VerificarPermisos('CrearIncidencia', Tabla), CrearIncidencia);

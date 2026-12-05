@@ -155,6 +155,14 @@ Module._load = function(solicitud, padre, principal) {
               'ListadoEjecucionPrueba', 'VerEjecucionPrueba', 'CrearEjecucionPrueba', 'EditarEjecucionPrueba', 'EliminarEjecucionPrueba',
               'CrearDetalleEjecucionPrueba', 'EditarDetalleEjecucionPrueba', 'EliminarDetalleEjecucionPrueba'
             ]
+          },
+          {
+            Tabla: 'Incidencia',
+            Permisos: [
+              'ListadoPrioridad', 'ListadoIncidencia', 'ListadoMisIncidencias', 'VerIncidencia',
+              'CrearIncidencia', 'EditarIncidencia', 'CambiarEstadoIncidencia',
+              'AsignarIncidencia', 'RetirarAsignacionIncidencia'
+            ]
           }
         ]
       };
@@ -221,6 +229,18 @@ test('crea el rol y asigna los permisos de cada recurso seleccionado en una tran
     ),
     { Dashboard: 1, CasosDePrueba: 25, EjecucionPrueba: 13 }
   );
+});
+
+test('asigna ListadoPrioridad al recurso Incidencia sin asignar CasosDePrueba', async () => {
+  const { ObtenerTodasLasTablasConPermisos } = require('../src/FuncionIntermedia/ObtenerPermisosTablas');
+  const catalogo = ObtenerTodasLasTablasConPermisos().find((registro) => registro.Tabla === 'Incidencia');
+  assert.ok(catalogo.Permisos.includes('ListadoPrioridad'));
+  await servicio.Crear({ NombreRol: 'Incidencias', NombresRecurso: ['Incidencia'] });
+  const recurso = recursosCreados.find((registro) => registro.NombreRecurso === 'Incidencia');
+  const permiso = permisosCreados.find((registro) => registro.NombrePermiso === 'ListadoPrioridad');
+  assert.ok(asignacionesCreadas.some((registro) =>
+    registro.CodigoRecurso === recurso.CodigoRecurso && registro.CodigoPermiso === permiso.CodigoPermiso));
+  assert.equal(recursosCreados.some((registro) => registro.NombreRecurso === 'CasosDePrueba'), false);
 });
 
 test('rechaza recursos no definidos sin iniciar una transacción', async () => {

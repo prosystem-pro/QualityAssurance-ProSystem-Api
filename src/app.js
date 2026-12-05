@@ -20,6 +20,7 @@ const LoginRuta = require("./Rutas/LoginRuta");
 const CasosDePruebaRuta = require("./Rutas/CasosDePruebaRuta");
 const EjecucionPruebaRuta = require("./Rutas/EjecucionPruebaRuta");
 const IncidenciaRuta = require("./Rutas/IncidenciaRuta");
+const MantenimientoBaseDatosRuta = require("./Rutas/MantenimientoBaseDatosRuta");
 
 App.use(Express.text({ type: 'text/plain' }));
 App.use(ConfiguracionCors());
@@ -40,5 +41,6 @@ App.use(`/${Ruter}`, LoginRuta);
 App.use(`/${Ruter}`, CasosDePruebaRuta);
 App.use(`/${Ruter}`, EjecucionPruebaRuta);
 App.use(`/${Ruter}`, IncidenciaRuta);
+App.use(`/${Ruter}`, MantenimientoBaseDatosRuta);
 
 module.exports = App;

@@ -9,6 +9,7 @@ const VerificarToken = require('../FuncionIntermedia/VerificarToken');
 const VerificarPermisos = require('../FuncionIntermedia/VerificarPermisos');
 const { Subir } = require('../FuncionIntermedia/SubirImagen');
 const { ListadoIncidenciasEjecucion, MarcarIncidenciaLeida } = require('../Controladores/AvisosIncidenciaControlador');
+const { ObtenerEstadisticasEjecucion } = require('../Controladores/EstadisticasControlador');
 const {
   SubirImagenComentario,
   ObtenerImagenComentario,
@@ -40,6 +41,7 @@ Router.put(`/${ModeloResultadoEjecucion}/editar/:Codigo`, VerificarToken, Verifi
 Router.delete(`/${ModeloResultadoEjecucion}/eliminar/:Codigo`, VerificarToken, VerificarPermisos('EliminarResultadoEjecucion', Tabla), EliminarResultadoEjecucion);
 
 // Rutas de EjecucionPrueba
+Router.get(`/${ModeloEjecucionPrueba}/:Codigo/estadisticas`, VerificarToken, VerificarPermisos('VerEjecucionPrueba', Tabla), ObtenerEstadisticasEjecucion);
 Router.get(`/${ModeloEjecucionPrueba}/:Codigo/incidencias`, VerificarToken, VerificarPermisos('VerEjecucionPrueba', Tabla), ListadoIncidenciasEjecucion);
 Router.put(`/${ModeloEjecucionPrueba}/:Codigo/incidencias/:CodigoIncidencia/leido`, VerificarToken, VerificarPermisos('VerEjecucionPrueba', Tabla), MarcarIncidenciaLeida);
 Router.get(`/${ModeloEjecucionPrueba}/listado`, VerificarToken, VerificarPermisos('ListadoEjecucionPrueba', Tabla), ListadoEjecucionPrueba);

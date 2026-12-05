@@ -4,10 +4,12 @@ const {
   IncidenciaUsuario,
   EjecucionPrueba,
   EjecucionPruebaDetalle,
+  EjecucionPruebaPaso,
   ComentarioEjecucionDetalle,
   ComentarioEjecucionImagen,
   ResultadoEjecucion,
   CasoPrueba,
+  CasoPruebaPaso,
   Carpeta,
   Prioridad,
   Rol,
@@ -19,7 +21,8 @@ const {
   ValidarAccesoEmpresa,
   ValidarEntero,
   ObtenerAsociacion,
-  ObtenerCodigoUsuarioAutenticado
+  ObtenerCodigoUsuarioAutenticado,
+  ObtenerImagenComentario
 } = require('./EjecucionPruebaServicio');
 const { Op, fn } = require('sequelize');
 const { randomBytes } = require('crypto');
@@ -56,6 +59,9 @@ const AsociacionCarpeta = () => ObtenerAsociacion(
 );
 const AsociacionResultado = () => ObtenerAsociacion(
   EjecucionPruebaDetalle, ResultadoEjecucion, 'BelongsTo', 'CodigoResultadoEjecucion'
+);
+const AsociacionResultadoPaso = () => ObtenerAsociacion(
+  EjecucionPruebaPaso, ResultadoEjecucion, 'BelongsTo', 'CodigoResultadoEjecucion'
 );
 const AsociacionUsuarioDetalle = () => ObtenerAsociacion(
   EjecucionPruebaDetalle, Usuario, 'BelongsTo', 'CodigoUsuario'
@@ -180,7 +186,7 @@ const ConstruirFiltros = (Filtros = {}) => {
   return Donde;
 };
 
-const CrearIncludesIncidencia = (CodigoEmpresa) => [
+const CrearIncludesIncidencia = (CodigoEmpresa, IncluirContexto = false) => [
   {
     association: AsociacionDetalle(),
     required: true,
@@ -197,7 +203,10 @@ const CrearIncludesIncidencia = (CodigoEmpresa) => [
       {
         association: AsociacionCaso(),
         required: false,
-        attributes: ['CodigoCasoPrueba', 'CodigoExterno', 'Titulo', 'CodigoCarpeta'],
+        attributes: [
+          'CodigoCasoPrueba', 'CodigoExterno', 'Titulo', 'CodigoCarpeta',
+          ...(IncluirContexto ? ['Precondiciones'] : [])
+        ],
         include: [{
           association: AsociacionCarpeta(),
           required: false,
@@ -318,10 +327,10 @@ const NormalizarIncidencia = (Instancia) => {
   };
 };
 
-const BuscarIncidencia = async (Codigo, CodigoEmpresa, Transaccion) => {
+const BuscarIncidencia = async (Codigo, CodigoEmpresa, Transaccion, IncluirContexto = false) => {
   const Registro = await Incidencia.findOne({
     where: { CodigoIncidencia: Codigo, Estatus: 1 },
-    include: CrearIncludesIncidencia(CodigoEmpresa),
+    include: CrearIncludesIncidencia(CodigoEmpresa, IncluirContexto),
     transaction: Transaccion
   });
   if (!Registro) throw LanzarError('Incidencia no encontrada.', 404);
@@ -440,9 +449,56 @@ const ObtenerIncidenciaPorCodigo = async (Codigo, CodigoEmpresaSolicitado, Datos
   const CodigoEmpresa = await ValidarAccesoEmpresa(CodigoEmpresaSolicitado, DatosUsuario);
   const CodigoIncidencia = ValidarEntero(Codigo, 'Codigo');
   await ValidarAsignadoSiDesarrollador(CodigoIncidencia, DatosUsuario);
-  const Resultado = NormalizarIncidencia(await BuscarIncidencia(CodigoIncidencia, CodigoEmpresa));
-  Resultado.Evidencias = await ObtenerEvidencias(Resultado.Detalle);
+  const Registro = await BuscarIncidencia(CodigoIncidencia, CodigoEmpresa, undefined, true);
+  const Datos = APlan(Registro);
+  const Caso = Datos[AsociacionDetalle().as]?.[AsociacionCaso().as];
+  const Resultado = NormalizarIncidencia(Registro);
+  const [Evidencias, PasosOriginales, PasosEjecutados] = await Promise.all([
+    ObtenerEvidencias(Resultado.Detalle),
+    Caso ? CasoPruebaPaso.findAll({
+      where: { CodigoCasoPrueba: Caso.CodigoCasoPrueba },
+      attributes: ['CodigoCasoPruebaPaso', 'Orden', 'Accion', 'ResultadoEsperado'],
+      order: [['Orden', 'ASC'], ['CodigoCasoPruebaPaso', 'ASC']]
+    }) : Promise.resolve([]),
+    EjecucionPruebaPaso.findAll({
+      where: { CodigoEjecucionPruebaDetalle: Resultado.Detalle.CodigoEjecucionPruebaDetalle, Estatus: 1 },
+      attributes: [
+        'CodigoEjecucionPruebaPaso', 'CodigoCasoPruebaPaso', 'Orden',
+        'CodigoResultadoEjecucion', 'AccionRealizada', 'ResultadoObtenido', 'Comentario'
+      ],
+      include: [{
+        association: AsociacionResultadoPaso(),
+        attributes: ['CodigoResultadoEjecucion', 'Nombre'],
+        required: false
+      }],
+      order: [['Orden', 'ASC'], ['CodigoEjecucionPruebaPaso', 'ASC']]
+    })
+  ]);
+  if (Resultado.CasoPrueba) {
+    Resultado.CasoPrueba.Precondiciones = Caso.Precondiciones ?? null;
+    Resultado.CasoPrueba.PasosOriginales = PasosOriginales.map(APlan);
+  }
+  Resultado.Detalle.PasosEjecucion = PasosEjecutados.map((Instancia) => {
+    const Paso = APlan(Instancia);
+    const ResultadoPaso = Paso[AsociacionResultadoPaso().as] || null;
+    delete Paso[AsociacionResultadoPaso().as];
+    return { ...Paso, Resultado: ResultadoPaso };
+  });
+  Resultado.Evidencias = Evidencias;
   return Resultado;
+};
+
+const ObtenerImagenIncidencia = async (Codigo, CodigoComentario, CodigoImagen, CodigoEmpresaSolicitado, DatosUsuario) => {
+  const CodigoEmpresa = await ValidarAccesoEmpresa(CodigoEmpresaSolicitado, DatosUsuario);
+  const CodigoIncidencia = ValidarEntero(Codigo, 'Codigo');
+  await ValidarAsignadoSiDesarrollador(CodigoIncidencia, DatosUsuario);
+  const Registro = await BuscarIncidencia(CodigoIncidencia, CodigoEmpresa);
+  const Detalle = Registro[AsociacionDetalle().as];
+  if (!Detalle) throw LanzarError('Detalle de ejecución no encontrado.', 404);
+  return ObtenerImagenComentario(
+    Detalle.CodigoEjecucionPrueba, Registro.CodigoEjecucionPruebaDetalle,
+    CodigoComentario, CodigoImagen, CodigoEmpresa, DatosUsuario
+  );
 };
 
 const ObtenerHistorialCaso = async (Codigo, CodigoEmpresaSolicitado, DatosUsuario) => {
@@ -752,6 +808,7 @@ module.exports = {
   ListadoIncidencia,
   ListadoIncidenciaAsignadas,
   ObtenerIncidenciaPorCodigo,
+  ObtenerImagenIncidencia,
   ObtenerHistorialCaso,
   CrearIncidencia,
   EditarIncidencia,

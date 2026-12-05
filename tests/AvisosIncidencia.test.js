@@ -8,9 +8,13 @@ const IncidenciaEvento = {};
 const IncidenciaLectura = {};
 const EjecucionPrueba = {};
 const EjecucionPruebaDetalle = {};
+const IncidenciaUsuario = {};
+const UsuarioModelo = {};
+const AsociacionUsuario = { as: 'UsuarioAsignado' };
 let eventos;
 let lecturas;
 let incidencias;
+let asignaciones;
 let empresa;
 
 const Reiniciar = () => {
@@ -21,6 +25,7 @@ const Reiniciar = () => {
   ];
   eventos = [{ CodigoEvento: 123, CodigoIncidencia: 25 }];
   lecturas = [];
+  asignaciones = [];
 };
 Incidencia.sequelize = { transaction: (callback) => callback({}) };
 EjecucionPrueba.findOne = async ({ where }) =>
@@ -49,11 +54,23 @@ IncidenciaLectura.findOne = async ({ where }) => {
   return lectura && { ...lectura, update: async (datos) => Object.assign(lectura, datos) };
 };
 IncidenciaLectura.create = async (datos) => { lecturas.push(datos); };
+IncidenciaUsuario.findAll = async ({ where, include, attributes }) => {
+  assert.equal(where.Estatus, 1);
+  assert.deepEqual(attributes, ['CodigoIncidencia', 'CodigoUsuario']);
+  assert.equal(include[0].association, AsociacionUsuario);
+  assert.deepEqual(include[0].attributes, ['NombreUsuario']);
+  return asignaciones.filter((asignacion) =>
+    asignacion.Estatus === where.Estatus &&
+    where.CodigoIncidencia[Op.in].includes(asignacion.CodigoIncidencia));
+};
 
 const CargarOriginal = Module._load;
 Module._load = function (solicitud, padre, principal) {
   if (solicitud === '../Modelos/Relaciones') {
-    return { Incidencia, IncidenciaEvento, IncidenciaLectura, EjecucionPrueba, EjecucionPruebaDetalle };
+    return {
+      Incidencia, IncidenciaEvento, IncidenciaLectura, EjecucionPrueba, EjecucionPruebaDetalle,
+      IncidenciaUsuario, Usuario: UsuarioModelo
+    };
   }
   if (solicitud === './EjecucionPruebaServicio') {
     return {
@@ -66,7 +83,14 @@ Module._load = function (solicitud, padre, principal) {
         if (!Number.isInteger(numero) || numero < 1) throw Object.assign(new Error('Inválido'), { statusCode: 400 });
         return numero;
       },
-      ObtenerCodigoUsuarioAutenticado: (usuario) => usuario.CodigoUsuario
+      ObtenerCodigoUsuarioAutenticado: (usuario) => usuario.CodigoUsuario,
+      ObtenerAsociacion: (origen, destino, tipo, llave) => {
+        assert.equal(origen, IncidenciaUsuario);
+        assert.equal(destino, UsuarioModelo);
+        assert.equal(tipo, 'BelongsTo');
+        assert.equal(llave, 'CodigoUsuario');
+        return AsociacionUsuario;
+      }
     };
   }
   if (solicitud === './BloquearIncidencia') return async () => {};
@@ -76,6 +100,36 @@ const Servicio = require('../src/Servicios/AvisosIncidenciaServicio');
 Module._load = CargarOriginal;
 const Usuario = { CodigoUsuario: 1, CodigoEmpresa: 1 };
 const OtroUsuario = { CodigoUsuario: 2, CodigoEmpresa: 1 };
+
+test('incluye únicamente asignaciones activas de cada incidencia', async () => {
+  Reiniciar();
+  incidencias.push({
+    CodigoIncidencia: 27, CodigoEjecucionPruebaDetalle: 10, CodigoExterno: 'INC-27', Titulo: 'Sin asignar', Estado: 1
+  });
+  asignaciones = [
+    { CodigoIncidencia: 25, CodigoUsuario: 4, Estatus: 1, UsuarioAsignado: { NombreUsuario: 'desarrollador' } },
+    { CodigoIncidencia: 25, CodigoUsuario: 5, Estatus: 1, UsuarioAsignado: { NombreUsuario: 'otro' } },
+    { CodigoIncidencia: 25, CodigoUsuario: 6, Estatus: 0, UsuarioAsignado: { NombreUsuario: 'retirado' } },
+    { CodigoIncidencia: 26, CodigoUsuario: 8, Estatus: 1, UsuarioAsignado: { NombreUsuario: 'tercero' } },
+    { CodigoIncidencia: 99, CodigoUsuario: 7, Estatus: 1, UsuarioAsignado: { NombreUsuario: 'ajeno' } }
+  ];
+  const resultado = await Servicio.ListadoIncidenciasEjecucion(1, 1, Usuario);
+  assert.deepEqual(resultado[0].Incidencias[0].UsuariosAsignados, [
+    { CodigoUsuario: 4, NombreUsuario: 'desarrollador' },
+    { CodigoUsuario: 5, NombreUsuario: 'otro' }
+  ]);
+  assert.deepEqual(resultado[0].Incidencias[1].UsuariosAsignados, [
+    { CodigoUsuario: 8, NombreUsuario: 'tercero' }
+  ]);
+  assert.deepEqual(resultado[0].Incidencias[2].UsuariosAsignados, []);
+  assert.equal(resultado[0].Incidencias[0].UltimoEventoPendiente, 123);
+});
+
+test('reporta una asignación cuyo usuario no existe', async () => {
+  Reiniciar();
+  asignaciones = [{ CodigoIncidencia: 25, CodigoUsuario: 4, Estatus: 1, UsuarioAsignado: null }];
+  await assert.rejects(Servicio.ListadoIncidenciasEjecucion(1, 1, Usuario), { statusCode: 500 });
+});
 
 test('agrupa incidencias y conserva avisos por usuario y por evento', async () => {
   Reiniciar();

@@ -9,10 +9,12 @@ const IncidenciaEvento = CrearModelo('IncidenciaEvento');
 const IncidenciaUsuario = CrearModelo('IncidenciaUsuario');
 const EjecucionPrueba = CrearModelo('EjecucionPrueba');
 const EjecucionPruebaDetalle = CrearModelo('EjecucionPruebaDetalle');
+const EjecucionPruebaPaso = CrearModelo('EjecucionPruebaPaso');
 const ComentarioEjecucionDetalle = CrearModelo('ComentarioEjecucionDetalle');
 const ComentarioEjecucionImagen = CrearModelo('ComentarioEjecucionImagen');
 const ResultadoEjecucion = CrearModelo('ResultadoEjecucion');
 const CasoPrueba = CrearModelo('CasoPrueba');
+const CasoPruebaPaso = CrearModelo('CasoPruebaPaso');
 const Carpeta = CrearModelo('Carpeta');
 const Prioridad = CrearModelo('Prioridad');
 const Rol = CrearModelo('Rol');
@@ -33,6 +35,7 @@ Asociar(EjecucionPruebaDetalle, EjecucionPrueba, 'BelongsTo', 'CodigoEjecucionPr
 Asociar(EjecucionPruebaDetalle, CasoPrueba, 'BelongsTo', 'CodigoCasoPrueba', 'Caso');
 Asociar(CasoPrueba, Carpeta, 'BelongsTo', 'CodigoCarpeta', 'Carpeta');
 Asociar(EjecucionPruebaDetalle, ResultadoEjecucion, 'BelongsTo', 'CodigoResultadoEjecucion', 'Resultado');
+Asociar(EjecucionPruebaPaso, ResultadoEjecucion, 'BelongsTo', 'CodigoResultadoEjecucion', 'ResultadoPaso');
 Asociar(EjecucionPruebaDetalle, Usuario, 'BelongsTo', 'CodigoUsuario', 'UsuarioCua');
 Asociar(EjecucionPruebaDetalle, ComentarioEjecucionDetalle, 'HasMany', 'CodigoEjecucionPruebaDetalle', 'Comentarios');
 Asociar(ComentarioEjecucionDetalle, Usuario, 'BelongsTo', 'CodigoUsuario', 'UsuarioComentario');
@@ -60,10 +63,18 @@ let detalles;
 let filtrosListado;
 let siguienteIncidencia;
 let eventos;
+let caso;
+let pasosOriginales;
+let pasosEjecutados;
+let consultasPasos;
 
 const Reiniciar = () => {
   incidencias = [];
   eventos = [];
+  caso = { CodigoCasoPrueba: 15, Titulo: 'Caso', Precondiciones: null };
+  pasosOriginales = [];
+  pasosEjecutados = [];
+  consultasPasos = [];
   asignaciones = [];
   siguienteIncidencia = 1;
   filtrosListado = undefined;
@@ -84,15 +95,32 @@ Incidencia.sequelize = {
 };
 IncidenciaEvento.create = async (datos) => { eventos.push(datos); };
 
-Empresa.findOne = async () => ({ CodigoEmpresa: 1 });
+Empresa.findOne = async ({ where }) => where.CodigoEmpresa === 1 ? { CodigoEmpresa: 1 } : null;
 Usuario.findOne = async ({ where }) => ({ CodigoUsuario: where.CodigoUsuario });
 UsuarioEmpresa.findOne = async () => ({ CodigoUsuarioEmpresa: 1 });
 Rol.findOne = async ({ where }) => ({ NombreRol: rolesPorCodigo[where.CodigoRol] });
 Prioridad.findOne = async ({ where }) => (where.CodigoPrioridad === 2 ? { CodigoPrioridad: 2 } : null);
 ComentarioEjecucionDetalle.findAll = async () => [];
+CasoPruebaPaso.findAll = async (opciones) => {
+  consultasPasos.push(opciones);
+  return pasosOriginales.slice().sort((a, b) => a.Orden - b.Orden || a.CodigoCasoPruebaPaso - b.CodigoCasoPruebaPaso);
+};
+EjecucionPruebaPaso.findAll = async (opciones) => {
+  consultasPasos.push(opciones);
+  return pasosEjecutados.slice().sort((a, b) => a.Orden - b.Orden || a.CodigoEjecucionPruebaPaso - b.CodigoEjecucionPruebaPaso);
+};
+ComentarioEjecucionDetalle.findOne = async ({ where }) =>
+  where.CodigoComentario === 20 && where.CodigoEjecucionPruebaDetalle === 10 && where.Estatus === 1
+    ? { CodigoComentario: 20 } : null;
+ComentarioEjecucionImagen.findOne = async ({ where }) =>
+  where.CodigoComentarioImagen === 30 && where.CodigoComentario === 20 && where.Estatus === 1
+    ? { RutaImagen: 'empresa-1/comentarios/imagen.png', TipoContenido: 'image/png', NombreOriginal: 'imagen.png' } : null;
+EjecucionPrueba.findOne = async ({ where }) =>
+  where.CodigoEjecucionPrueba === 100 && where.CodigoEmpresa === 1 ? {} : null;
 
 EjecucionPruebaDetalle.findOne = async ({ where }) =>
-  detalles.find((d) => d.CodigoEjecucionPruebaDetalle === where.CodigoEjecucionPruebaDetalle) || null;
+  detalles.find((d) => d.CodigoEjecucionPruebaDetalle === where.CodigoEjecucionPruebaDetalle &&
+    (where.CodigoEjecucionPrueba === undefined || where.CodigoEjecucionPrueba === 100)) || null;
 Usuario.findAll = async ({ where }) => {
   const codigos = where.CodigoUsuario[Op.in];
   return usuarios.filter((u) => codigos.includes(u.CodigoUsuario));
@@ -109,7 +137,12 @@ Incidencia.create = async (datos) => {
 };
 const ArmarIncidencia = (registro) => Instancia({
   ...registro,
-  [AliasDetalle]: { CodigoEjecucionPruebaDetalle: registro.CodigoEjecucionPruebaDetalle, EnlaceDefecto: null },
+  [AliasDetalle]: {
+    CodigoEjecucionPruebaDetalle: registro.CodigoEjecucionPruebaDetalle,
+    CodigoEjecucionPrueba: 100,
+    EnlaceDefecto: null,
+    Caso: caso
+  },
   Asignaciones: asignaciones
     .filter((a) => a.CodigoIncidencia === registro.CodigoIncidencia && a.Estatus === 1)
 });
@@ -155,10 +188,13 @@ const cargarOriginal = Module._load;
 Module._load = function(solicitud, padre, principal) {
   if (solicitud === '../Modelos/Relaciones') {
     return {
-      Incidencia, IncidenciaEvento, IncidenciaUsuario, EjecucionPrueba, EjecucionPruebaDetalle,
+      Incidencia, IncidenciaEvento, IncidenciaUsuario, EjecucionPrueba, EjecucionPruebaDetalle, EjecucionPruebaPaso,
       ComentarioEjecucionDetalle, ComentarioEjecucionImagen, ResultadoEjecucion,
-      CasoPrueba, Carpeta, Prioridad, Rol, Empresa, UsuarioEmpresa, Usuario
+      CasoPrueba, CasoPruebaPaso, Carpeta, Prioridad, Rol, Empresa, UsuarioEmpresa, Usuario
     };
+  }
+  if (solicitud === './SubirImagenServicio') {
+    return { ObtenerArchivoImagen: (ruta) => ({ ruta }) };
   }
   return cargarOriginal.call(this, solicitud, padre, principal);
 };
@@ -167,6 +203,77 @@ Module._load = cargarOriginal;
 
 const Admin = { SuperAdmin: 1, CodigoUsuario: 1 };
 const Datos = { CodigoEjecucionPruebaDetalle: 10, CodigoPrioridad: 2, Titulo: '  Falla login ' };
+
+test('incluye precondiciones y pasos originales y ejecutados en el detalle autorizado', async () => {
+  Reiniciar();
+  await Servicio.CrearIncidencia({ ...Datos, CodigoUsuarios: [5] }, 1, Admin);
+  caso.Precondiciones = 'Usuario registrado';
+  pasosOriginales = [
+    { CodigoCasoPruebaPaso: 102, Orden: 2, Accion: 'Confirmar', ResultadoEsperado: null },
+    { CodigoCasoPruebaPaso: 101, Orden: 1, Accion: 'Ingresar', ResultadoEsperado: 'Acceso' }
+  ];
+  pasosEjecutados = [{
+    CodigoEjecucionPruebaPaso: 201, CodigoCasoPruebaPaso: 101, Orden: 1,
+    CodigoResultadoEjecucion: 3, AccionRealizada: 'Ingresó',
+    ResultadoObtenido: 'Error', Comentario: 'No abre',
+    ResultadoPaso: { CodigoResultadoEjecucion: 3, Nombre: 'Fallido' }
+  }];
+  consultasPasos = [];
+  const usuario = { CodigoUsuario: 5, CodigoRol: 1, CodigoEmpresa: 1 };
+  const resultado = await Servicio.ObtenerIncidenciaPorCodigo(1, 1, usuario);
+  assert.equal(resultado.CasoPrueba.Precondiciones, 'Usuario registrado');
+  assert.deepEqual(resultado.CasoPrueba.PasosOriginales.map((paso) => paso.CodigoCasoPruebaPaso), [101, 102]);
+  assert.deepEqual(resultado.Detalle.PasosEjecucion, [{
+    CodigoEjecucionPruebaPaso: 201, CodigoCasoPruebaPaso: 101, Orden: 1,
+    CodigoResultadoEjecucion: 3, AccionRealizada: 'Ingresó',
+    ResultadoObtenido: 'Error', Comentario: 'No abre',
+    Resultado: { CodigoResultadoEjecucion: 3, Nombre: 'Fallido' }
+  }]);
+  assert.equal(resultado.Titulo, 'Falla login');
+  assert.ok(resultado.Evidencias);
+  assert.deepEqual(consultasPasos[0].where, { CodigoCasoPrueba: 15 });
+  assert.deepEqual(consultasPasos[1].where, { CodigoEjecucionPruebaDetalle: 10, Estatus: 1 });
+  assert.deepEqual(consultasPasos[0].order, [['Orden', 'ASC'], ['CodigoCasoPruebaPaso', 'ASC']]);
+});
+
+test('devuelve listas vacías y valores nulos sin pasos o resultado, sin abrir acceso a otros desarrolladores', async () => {
+  Reiniciar();
+  await Servicio.CrearIncidencia({ ...Datos, CodigoUsuarios: [5] }, 1, Admin);
+  let resultado = await Servicio.ObtenerIncidenciaPorCodigo(1, 1, Admin);
+  assert.equal(resultado.CasoPrueba.Precondiciones, null);
+  assert.deepEqual(resultado.CasoPrueba.PasosOriginales, []);
+  assert.deepEqual(resultado.Detalle.PasosEjecucion, []);
+  pasosEjecutados = [{
+    CodigoEjecucionPruebaPaso: 201, CodigoCasoPruebaPaso: 101, Orden: 1,
+    CodigoResultadoEjecucion: null, AccionRealizada: null,
+    ResultadoObtenido: null, Comentario: null, ResultadoPaso: null
+  }];
+  resultado = await Servicio.ObtenerIncidenciaPorCodigo(1, 1, Admin);
+  assert.equal(resultado.Detalle.PasosEjecucion[0].Resultado, null);
+  consultasPasos = [];
+  await assert.rejects(
+    Servicio.ObtenerIncidenciaPorCodigo(1, 1, { CodigoUsuario: 7, CodigoRol: 1, CodigoEmpresa: 1 }),
+    { statusCode: 403 }
+  );
+  assert.equal(consultasPasos.length, 0);
+});
+
+test('obtiene imágenes solo del detalle de una incidencia accesible y asignada', async () => {
+  Reiniciar();
+  await Servicio.CrearIncidencia({ ...Datos, CodigoUsuarios: [5] }, 1, Admin);
+  const desarrollador = { CodigoUsuario: 5, CodigoRol: 1, CodigoEmpresa: 1 };
+  const imagen = await Servicio.ObtenerImagenIncidencia(1, 20, 30, 1, desarrollador);
+  assert.equal(imagen.TipoContenido, 'image/png');
+  assert.equal(imagen.Archivo.ruta, 'empresa-1/comentarios/imagen.png');
+  await assert.rejects(Servicio.ObtenerImagenIncidencia(1, 21, 30, 1, desarrollador), { statusCode: 404 });
+  await assert.rejects(Servicio.ObtenerImagenIncidencia(1, 20, 31, 1, desarrollador), { statusCode: 404 });
+  await assert.rejects(Servicio.ObtenerImagenIncidencia(1, 20, 30, 2, desarrollador), { statusCode: 404 });
+  await assert.rejects(Servicio.ObtenerImagenIncidencia(99, 20, 30, 1, Admin), { statusCode: 404 });
+  await assert.rejects(
+    Servicio.ObtenerImagenIncidencia(1, 20, 30, 1, { CodigoUsuario: 7, CodigoRol: 1, CodigoEmpresa: 1 }),
+    { statusCode: 403 }
+  );
+});
 
 test('crea la incidencia desde una ejecución existente y asigna desarrolladores', async () => {
   Reiniciar();

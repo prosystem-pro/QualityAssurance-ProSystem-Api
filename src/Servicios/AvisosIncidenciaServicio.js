@@ -1,10 +1,11 @@
 const {
-  EjecucionPrueba, EjecucionPruebaDetalle, Incidencia, IncidenciaEvento, IncidenciaLectura
+  EjecucionPrueba, EjecucionPruebaDetalle, Incidencia, IncidenciaEvento, IncidenciaLectura,
+  IncidenciaUsuario, Usuario
 } = require('../Modelos/Relaciones');
 const { Op, fn, col } = require('sequelize');
 const { LanzarError } = require('../Utilidades/ErrorServicios');
 const {
-  ValidarAccesoEmpresa, ValidarEntero, ObtenerCodigoUsuarioAutenticado
+  ValidarAccesoEmpresa, ValidarEntero, ObtenerCodigoUsuarioAutenticado, ObtenerAsociacion
 } = require('./EjecucionPruebaServicio');
 const BloquearIncidencia = require('./BloquearIncidencia');
 const EstadosIncidencia = require('../Utilidades/EstadosIncidencia');
@@ -37,7 +38,8 @@ const ListadoIncidenciasEjecucion = async (CodigoSolicitado, CodigoEmpresaSolici
   });
   if (!Incidencias.length) return [];
   const Codigos = Incidencias.map((Registro) => Registro.CodigoIncidencia);
-  const [Eventos, Lecturas] = await Promise.all([
+  const AsociacionUsuario = ObtenerAsociacion(IncidenciaUsuario, Usuario, 'BelongsTo', 'CodigoUsuario');
+  const [Eventos, Lecturas, Asignaciones] = await Promise.all([
     IncidenciaEvento.findAll({
       attributes: ['CodigoIncidencia', [fn('MAX', col('CodigoEvento')), 'UltimoEvento']],
       where: { CodigoIncidencia: { [Op.in]: Codigos } },
@@ -48,10 +50,34 @@ const ListadoIncidenciasEjecucion = async (CodigoSolicitado, CodigoEmpresaSolici
       attributes: ['CodigoIncidencia', 'UltimoEventoLeido'],
       where: { CodigoIncidencia: { [Op.in]: Codigos }, CodigoUsuario },
       raw: true
+    }),
+    IncidenciaUsuario.findAll({
+      attributes: ['CodigoIncidencia', 'CodigoUsuario'],
+      where: { CodigoIncidencia: { [Op.in]: Codigos }, Estatus: 1 },
+      include: [{
+        association: AsociacionUsuario,
+        attributes: ['NombreUsuario'],
+        required: false
+      }],
+      order: [['FechaAsignacion', 'ASC'], ['CodigoIncidenciaUsuario', 'ASC']]
     })
   ]);
   const Ultimos = new Map(Eventos.map((Evento) => [Evento.CodigoIncidencia, Evento.UltimoEvento]));
   const Leidos = new Map(Lecturas.map((Lectura) => [Lectura.CodigoIncidencia, Lectura.UltimoEventoLeido]));
+  const UsuariosPorIncidencia = new Map();
+  for (const Asignacion of Asignaciones) {
+    const UsuarioAsignado = Asignacion[AsociacionUsuario.as];
+    if (!UsuarioAsignado) {
+      throw LanzarError('No se encontró el usuario de una asignación de incidencia.', 500, 'Configuracion');
+    }
+    if (!UsuariosPorIncidencia.has(Asignacion.CodigoIncidencia)) {
+      UsuariosPorIncidencia.set(Asignacion.CodigoIncidencia, []);
+    }
+    UsuariosPorIncidencia.get(Asignacion.CodigoIncidencia).push({
+      CodigoUsuario: Asignacion.CodigoUsuario,
+      NombreUsuario: UsuarioAsignado.NombreUsuario
+    });
+  }
   // Consultar el estado después del evento evita marcar como visto un cambio aún no mostrado.
   const IncidenciasActuales = await Incidencia.findAll({
     where: { CodigoIncidencia: { [Op.in]: Codigos }, CodigoEjecucionPruebaDetalle: { [Op.in]: CodigosDetalle }, Estatus: 1 },
@@ -72,7 +98,8 @@ const ListadoIncidenciasEjecucion = async (CodigoSolicitado, CodigoEmpresaSolici
       Estado: Registro.Estado,
       NombreEstado: EstadosIncidencia[Registro.Estado] ?? null,
       TieneCambiosPendientes: Pendiente,
-      UltimoEventoPendiente: Pendiente ? Ultimo : null
+      UltimoEventoPendiente: Pendiente ? Ultimo : null,
+      UsuariosAsignados: UsuariosPorIncidencia.get(Registro.CodigoIncidencia) || []
     });
   }
   return [...Grupos].map(([CodigoEjecucionPruebaDetalle, Incidencias]) =>
