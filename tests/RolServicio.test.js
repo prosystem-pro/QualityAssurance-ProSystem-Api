@@ -153,7 +153,8 @@ Module._load = function(solicitud, padre, principal) {
             Permisos: [
               'ListadoResultadoEjecucion', 'VerResultadoEjecucion', 'CrearResultadoEjecucion', 'EditarResultadoEjecucion', 'EliminarResultadoEjecucion',
               'ListadoEjecucionPrueba', 'VerEjecucionPrueba', 'CrearEjecucionPrueba', 'EditarEjecucionPrueba', 'EliminarEjecucionPrueba',
-              'CrearDetalleEjecucionPrueba', 'EditarDetalleEjecucionPrueba', 'EliminarDetalleEjecucionPrueba'
+              'CrearDetalleEjecucionPrueba', 'EditarDetalleEjecucionPrueba', 'EliminarDetalleEjecucionPrueba',
+              'CrearIncidencia'
             ]
           },
           {
@@ -210,11 +211,11 @@ test('crea el rol y asigna los permisos de cada recurso seleccionado en una tran
     NombreRol: 'Administrador',
     RecursosAplicados: ['Dashboard', 'CasosDePrueba', 'EjecucionPrueba'],
     RecursosAsignados: 3,
-    PermisosAsignados: 39
+    PermisosAsignados: 40
   });
   assert.equal(transaccionesConfirmadas, 1);
   assert.equal(transaccionesRevertidas, 0);
-  assert.equal(asignacionesCreadas.length, 39);
+  assert.equal(asignacionesCreadas.length, 40);
   assert.ok(asignacionesCreadas.every((asignacion) => asignacion.CodigoRol === 10));
   assert.deepEqual(
     Object.fromEntries(
@@ -227,7 +228,7 @@ test('crea el rol y asigna los permisos de cada recurso seleccionado en una tran
         ).length
       ])
     ),
-    { Dashboard: 1, CasosDePrueba: 25, EjecucionPrueba: 13 }
+    { Dashboard: 1, CasosDePrueba: 25, EjecucionPrueba: 14 }
   );
 });
 

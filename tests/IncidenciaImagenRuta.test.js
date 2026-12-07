@@ -22,7 +22,19 @@ Module._load = function (solicitud, padre, principal) {
       next();
     };
   }
-  if (solicitud === '../FuncionIntermedia/VerificarAlgunPermiso') return () => (req, res, next) => next();
+  if (solicitud === '../FuncionIntermedia/VerificarAlgunPermiso') {
+    return (permisos, recurso) => (req, res, next) => {
+      const combinaciones = recurso === undefined
+        ? permisos
+        : (Array.isArray(recurso) ? recurso : [recurso]).flatMap((nombreRecurso) =>
+          permisos.map((permiso) => ({ Permiso: permiso, Recurso: nombreRecurso }))
+        );
+      if (!combinaciones.some(({ Permiso }) => req.header('Permiso') === Permiso)) {
+        return res.sendStatus(403);
+      }
+      return next();
+    };
+  }
   if (solicitud === '../Controladores/CasosDePruebaControlador') {
     return { ListadoPrioridad: (req, res) => res.json({ data: [{ CodigoPrioridad: 1 }] }) };
   }

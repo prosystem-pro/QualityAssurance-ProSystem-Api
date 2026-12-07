@@ -22,14 +22,36 @@ const {
   RetirarAsignacion
 } = require('../Controladores/IncidenciaControlador');
 
-Router.get(`/${ModeloIncidencia}/desarrolladores`, VerificarToken, VerificarAlgunPermiso(['CrearIncidencia', 'AsignarIncidencia'], Tabla), ListadoDesarrolladores);
-Router.get(`/${ModeloIncidencia}/prioridades`, VerificarToken, VerificarPermisos('ListadoPrioridad', Tabla), ListadoPrioridad);
+Router.get(
+  `/${ModeloIncidencia}/desarrolladores`,
+  VerificarToken,
+  VerificarAlgunPermiso([
+    { Recurso: 'Incidencia', Permiso: 'CrearIncidencia' },
+    { Recurso: 'Incidencia', Permiso: 'AsignarIncidencia' },
+    { Recurso: 'EjecucionPrueba', Permiso: 'CrearIncidencia' }
+  ]),
+  ListadoDesarrolladores
+);
+Router.get(
+  `/${ModeloIncidencia}/prioridades`,
+  VerificarToken,
+  VerificarAlgunPermiso([
+    { Recurso: 'Incidencia', Permiso: 'ListadoPrioridad' },
+    { Recurso: 'EjecucionPrueba', Permiso: 'CrearIncidencia' }
+  ]),
+  ListadoPrioridad
+);
 Router.get(`/${ModeloIncidencia}/listado`, VerificarToken, VerificarPermisos('ListadoIncidencia', Tabla), ListadoIncidencia);
 Router.get(`/${ModeloIncidencia}/mis-asignadas`, VerificarToken, VerificarPermisos('ListadoMisIncidencias', Tabla), ListadoIncidenciaAsignadas);
 Router.get(`/${ModeloIncidencia}/:Codigo/comentarios/:CodigoComentario/imagenes/:CodigoImagen`, VerificarToken, VerificarPermisos('VerIncidencia', Tabla), ObtenerImagenIncidencia);
 Router.get(`/${ModeloIncidencia}/:Codigo/historial-caso`, VerificarToken, VerificarPermisos('VerIncidencia', Tabla), ObtenerHistorialCaso);
 Router.get(`/${ModeloIncidencia}/:Codigo`, VerificarToken, VerificarPermisos('VerIncidencia', Tabla), ObtenerIncidenciaPorCodigo);
-Router.post(`/${ModeloIncidencia}/crear`, VerificarToken, VerificarPermisos('CrearIncidencia', Tabla), CrearIncidencia);
+Router.post(
+  `/${ModeloIncidencia}/crear`,
+  VerificarToken,
+  VerificarAlgunPermiso(['CrearIncidencia'], ['Incidencia', 'EjecucionPrueba']),
+  CrearIncidencia
+);
 Router.put(`/${ModeloIncidencia}/editar/:Codigo`, VerificarToken, VerificarPermisos('EditarIncidencia', Tabla), EditarIncidencia);
 Router.put(`/${ModeloIncidencia}/:Codigo/estado`, VerificarToken, VerificarPermisos('CambiarEstadoIncidencia', Tabla), CambiarEstadoIncidencia);
 Router.post(`/${ModeloIncidencia}/:Codigo/asignaciones`, VerificarToken, VerificarPermisos('AsignarIncidencia', Tabla), AsignarIncidencia);

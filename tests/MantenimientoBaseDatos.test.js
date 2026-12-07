@@ -10,6 +10,19 @@ let FallarConsulta;
 let ModoReplica;
 let SuperAdmins;
 let ReferenciasReplica;
+let FallarEliminacionFirebase;
+const RutasFirebase = new Set();
+const ImagenesFirebase = {
+  ListarImagenesAplicacionAlmacenamiento: async () => [...RutasFirebase],
+  EliminarImagenesAplicacionAlmacenamiento: async (Rutas) => {
+    if (FallarEliminacionFirebase) throw new Error('Error Firebase simulado');
+    let Eliminadas = 0;
+    for (const Ruta of new Set(Rutas)) {
+      if (RutasFirebase.delete(Ruta)) Eliminadas += 1;
+    }
+    return Eliminadas;
+  }
+};
 
 const TablasReplicaPrueba = [
   ['Ad', 'Empresa'], ['Ad', 'Pagos'], ['Ad', 'UsuarioEmpresa'],
@@ -78,6 +91,7 @@ const RespuestaPredeterminada = () => ({
 const CargarOriginal = Module._load;
 Module._load = function (Solicitud, Padre, Principal) {
   if (Solicitud === '../BaseDatos/ConexionBaseDatos') return BaseDatos;
+  if (Solicitud === './SubirImagenServicio') return ImagenesFirebase;
   return CargarOriginal.call(this, Solicitud, Padre, Principal);
 };
 const Servicio = require('../src/Servicios/MantenimientoBaseDatosServicio');
@@ -92,6 +106,8 @@ const Reiniciar = () => {
   FallarConsulta = null;
   ModoReplica = false;
   SuperAdmins = [{ CodigoUsuario: 1 }];
+  FallarEliminacionFirebase = false;
+  RutasFirebase.clear();
   ReferenciasReplica = [
     {
       Restriccion: 'FK_Usuario_Rol',
@@ -115,8 +131,10 @@ test('limpia registros en los esquemas configurados y restaura el estado de rest
   assert.deepEqual(Resultado, {
     Esquemas: ['Ad', 'Qa'],
     TablasVaciadas: 2,
-    IdentidadesReiniciadas: 1
+    IdentidadesReiniciadas: 1,
+    ImagenesFirebaseEliminadas: 0
   });
+
   assert.ok(Consultas.some((Consulta) => Consulta.includes('DELETE FROM [Qa].[Caso]]Paso]')));
   assert.ok(Consultas.some((Consulta) => Consulta.includes('DELETE FROM [Ad].[Usuario]')));
   assert.ok(Consultas.some((Consulta) => Consulta.includes('DBCC CHECKIDENT')));
@@ -125,6 +143,28 @@ test('limpia registros en los esquemas configurados y restaura el estado de rest
   assert.equal(Consultas.some((Consulta) => Consulta.includes('CHECK CONSTRAINT [FK_Deshabilitada]')), false);
   assert.equal(Confirmada, true);
   assert.equal(Revertida, false);
+});
+
+test('elimina imágenes Firebase de la aplicación al limpiar todos los registros', async () => {
+  Reiniciar();
+  RutasFirebase.add('imagenes/logo.jpg');
+  RutasFirebase.add('empresa-7/comentarios/imagen.png');
+  const Resultado = await Servicio.LimpiarSoloRegistrosTotal('LIMPIAR_REGISTROS');
+  assert.equal(Resultado.ImagenesFirebaseEliminadas, 2);
+  assert.deepEqual([...RutasFirebase], []);
+});
+
+test('reporta la limpieza parcial si SQL se limpió pero falla Firebase', async () => {
+  Reiniciar();
+  FallarEliminacionFirebase = true;
+  await assert.rejects(
+    Servicio.LimpiarSoloRegistrosTotal('LIMPIAR_REGISTROS'),
+    {
+      statusCode: 500,
+      message: 'Los registros de la base de datos se limpiaron, pero no se pudieron eliminar todas las imágenes de Firebase.'
+    }
+  );
+  assert.equal(Confirmada, true);
 });
 
 test('rechaza referencias desde esquemas ajenos y revierte sin eliminar registros', async () => {
@@ -158,7 +198,11 @@ test('el vaciado total elimina las claves foráneas, tablas y esquemas configura
   const Resultado = await Servicio.VaciarTotalBaseDatos(
     'VACIAR_BASE_DATOS'
   );
-  assert.deepEqual(Resultado, { EsquemasEliminados: ['Ad', 'Qa'], TablasEliminadas: 2 });
+  assert.deepEqual(Resultado, {
+    EsquemasEliminados: ['Ad', 'Qa'],
+    TablasEliminadas: 2,
+    ImagenesFirebaseEliminadas: 0
+  });
   assert.ok(Consultas.some((Consulta) => Consulta.includes('DROP CONSTRAINT [FK_Caso]]Paso]')));
   assert.ok(Consultas.some((Consulta) => Consulta.includes('DROP TABLE [Qa].[Caso]]Paso]')));
   assert.ok(Consultas.some((Consulta) => Consulta.includes('DROP SCHEMA [Ad]')));
@@ -201,13 +245,19 @@ test('limpia solo tablas de réplica, conserva catálogos y usuarios SuperAdmin'
       { Esquema: 'Qa', Tabla: 'ResultadoEjecucion' },
       { Esquema: 'Qa', Tabla: 'TipoPrueba' }
     ],
-    UsuariosSuperAdminConservados: 2
+    UsuariosSuperAdminConservados: 2,
+    ImagenesFirebaseEliminadas: 0
   });
   assert.ok(Consultas.some((Consulta) =>
     Consulta.includes('UPDATE [Ad].[Usuario] SET [CodigoRol] = NULL')));
   assert.ok(Consultas.some((Consulta) =>
     Consulta.includes('DELETE FROM [Ad].[Usuario] WHERE SuperAdmin IS NULL OR SuperAdmin <> 1')));
   assert.equal(Consultas.filter((Consulta) => Consulta.trimStart().startsWith('DELETE FROM')).length, 21);
+  assert.ok(
+    Consultas.findIndex((Consulta) =>
+      Consulta.includes('DELETE FROM [Ad].[Usuario] WHERE SuperAdmin IS NULL OR SuperAdmin <> 1')) <
+    Consultas.findIndex((Consulta) => Consulta.includes('DELETE FROM [Ad].[Rol]'))
+  );
   assert.ok(Consultas.some((Consulta) =>
     Consulta.includes('NOCHECK CONSTRAINT [FK_Caso_Empresa]')));
   assert.ok(Consultas.some((Consulta) =>

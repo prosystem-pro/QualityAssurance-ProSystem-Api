@@ -25,6 +25,7 @@ const ManejarError = (error, res, mensajeError = 'Error inesperado', statusCodeD
     success: false,
     tipo,
     message: mensajeFinal,
+    ...(error.datos && { datos: error.datos }),
     ...(esDesarrollo && { detalles: detallesTecnicos })
   };
 

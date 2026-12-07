@@ -24,7 +24,8 @@ const PermisosPorRecurso = {
   EjecucionPrueba: [
     'ListadoResultadoEjecucion', 'VerResultadoEjecucion', 'CrearResultadoEjecucion', 'EditarResultadoEjecucion', 'EliminarResultadoEjecucion',
     'ListadoEjecucionPrueba', 'VerEjecucionPrueba', 'CrearEjecucionPrueba', 'EditarEjecucionPrueba', 'EliminarEjecucionPrueba',
-    'CrearDetalleEjecucionPrueba', 'EditarDetalleEjecucionPrueba', 'EliminarDetalleEjecucionPrueba'
+    'CrearDetalleEjecucionPrueba', 'EditarDetalleEjecucionPrueba', 'EliminarDetalleEjecucionPrueba',
+    'CrearIncidencia'
   ],
   Incidencia: [
     'ListadoPrioridad', 'ListadoIncidencia', 'ListadoMisIncidencias', 'VerIncidencia', 'CrearIncidencia', 'EditarIncidencia',

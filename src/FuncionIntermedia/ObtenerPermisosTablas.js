@@ -2,6 +2,10 @@ const fs = require('fs');
 const path = require('path');
 
 const rutaRutas = path.join(__dirname, '../Rutas');
+const PermisosAdicionalesPorRecurso = {
+  Incidencia: ['CrearIncidencia', 'ListadoPrioridad'],
+  EjecucionPrueba: ['CrearIncidencia']
+};
 
 function extraerTablaYPermisos(rutaArchivo) {
   try {
@@ -59,6 +63,14 @@ function ObtenerTodasLasTablasConPermisos() {
       const info = extraerTablaYPermisos(rutaCompleta);
 
       if (info) resultados.push(info);
+    }
+
+    for (const [Tabla, Permisos] of Object.entries(PermisosAdicionalesPorRecurso)) {
+      const Recurso = resultados.find((Resultado) => Resultado.Tabla === Tabla);
+      if (!Recurso) continue;
+      for (const Permiso of Permisos) {
+        if (!Recurso.Permisos.includes(Permiso)) Recurso.Permisos.push(Permiso);
+      }
     }
 
     return resultados;

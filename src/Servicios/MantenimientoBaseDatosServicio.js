@@ -1,6 +1,10 @@
 const BaseDatos = require('../BaseDatos/ConexionBaseDatos');
 const { QueryTypes } = require('sequelize');
 const { LanzarError } = require('../Utilidades/ErrorServicios');
+const {
+  ListarImagenesAplicacionAlmacenamiento,
+  EliminarImagenesAplicacionAlmacenamiento
+} = require('./SubirImagenServicio');
 
 const Confirmaciones = {
   LimpiarRegistros: 'LIMPIAR_REGISTROS',
@@ -297,13 +301,34 @@ const EjecutarEnTransaccion = async (Accion) => {
   }
 };
 
+const FinalizarLimpiezaImagenes = async (RutasPrevias, Resultado) => {
+  try {
+    const RutasActuales = await ListarImagenesAplicacionAlmacenamiento();
+    const ImagenesEliminadas = await EliminarImagenesAplicacionAlmacenamiento([
+      ...RutasPrevias,
+      ...RutasActuales
+    ]);
+    return { ...Resultado, ImagenesFirebaseEliminadas: ImagenesEliminadas };
+  } catch (ErrorFirebase) {
+    const ErrorParcial = new Error(
+      'Los registros de la base de datos se limpiaron, pero no se pudieron eliminar todas las imágenes de Firebase.'
+    );
+    ErrorParcial.statusCode = 500;
+    ErrorParcial.tipo = 'Error';
+    ErrorParcial.esControlado = true;
+    ErrorParcial.innerError = ErrorFirebase;
+    throw ErrorParcial;
+  }
+};
+
 const LimpiarSoloRegistrosTotal = async (Confirmacion) => {
   if (Confirmacion !== Confirmaciones.LimpiarRegistros) {
     LanzarError(`Debe confirmar la operación enviando "${Confirmaciones.LimpiarRegistros}".`, 400);
   }
   const Esquemas = ObtenerEsquemasConfigurados();
+  const RutasImagenesPrevias = await ListarImagenesAplicacionAlmacenamiento();
 
-  return EjecutarEnTransaccion(async (Transaccion) => {
+  const Resultado = await EjecutarEnTransaccion(async (Transaccion) => {
     await ValidarEsquemasExistentes(Esquemas, Transaccion);
     await ValidarSinReferenciasExternas(Esquemas, Transaccion);
     const Tablas = await ObtenerTablas(Esquemas, Transaccion);
@@ -354,6 +379,7 @@ const LimpiarSoloRegistrosTotal = async (Confirmacion) => {
       IdentidadesReiniciadas: Identidades.length
     };
   });
+  return FinalizarLimpiezaImagenes(RutasImagenesPrevias, Resultado);
 };
 
 const VaciarTotalBaseDatos = async (Confirmacion) => {
@@ -361,8 +387,9 @@ const VaciarTotalBaseDatos = async (Confirmacion) => {
     LanzarError(`Debe confirmar la operación enviando "${Confirmaciones.VaciarTotal}".`, 400);
   }
   const Esquemas = ObtenerEsquemasConfigurados();
+  const RutasImagenesPrevias = await ListarImagenesAplicacionAlmacenamiento();
 
-  return EjecutarEnTransaccion(async (Transaccion) => {
+  const Resultado = await EjecutarEnTransaccion(async (Transaccion) => {
     await ValidarEsquemasExistentes(Esquemas, Transaccion);
     await ValidarSinReferenciasExternas(Esquemas, Transaccion);
     const Tablas = await ObtenerTablas(Esquemas, Transaccion);
@@ -397,14 +424,16 @@ const VaciarTotalBaseDatos = async (Confirmacion) => {
 
     return { EsquemasEliminados: Esquemas, TablasEliminadas: Tablas.length };
   });
+  return FinalizarLimpiezaImagenes(RutasImagenesPrevias, Resultado);
 };
 
 const LimpiarBaseDatosReplicaCliente = async (Confirmacion) => {
   if (Confirmacion !== Confirmaciones.LimpiarReplica) {
     LanzarError(`Debe confirmar la operación enviando "${Confirmaciones.LimpiarReplica}".`, 400);
   }
+  const RutasImagenesPrevias = await ListarImagenesAplicacionAlmacenamiento();
 
-  return EjecutarEnTransaccion(async (Transaccion) => {
+  const Resultado = await EjecutarEnTransaccion(async (Transaccion) => {
     await ValidarEsquemasExistentes(EsquemasReplica, Transaccion);
     const TablasExistentes = await ObtenerTablas(EsquemasReplica, Transaccion);
     ValidarTablasReplica(TablasExistentes);
@@ -424,16 +453,17 @@ const LimpiarBaseDatosReplicaCliente = async (Confirmacion) => {
       );
     }
 
+    await BaseDatos.query(
+      'DELETE FROM [Ad].[Usuario] WHERE SuperAdmin IS NULL OR SuperAdmin <> 1;',
+      { transaction: Transaccion }
+    );
+
     for (const Tabla of TablasReplicaCompletamenteEliminadas) {
       await BaseDatos.query(
         `DELETE FROM ${CitarIdentificador(Tabla.Esquema)}.${CitarIdentificador(Tabla.Tabla)};`,
         { transaction: Transaccion }
       );
     }
-    await BaseDatos.query(
-      'DELETE FROM [Ad].[Usuario] WHERE SuperAdmin IS NULL OR SuperAdmin <> 1;',
-      { transaction: Transaccion }
-    );
 
     for (const Restriccion of Restricciones) {
       if (Restriccion.Deshabilitada) continue;
@@ -468,10 +498,13 @@ const LimpiarBaseDatosReplicaCliente = async (Confirmacion) => {
       UsuariosSuperAdminConservados: SuperAdmins.length
     };
   });
+  return FinalizarLimpiezaImagenes(RutasImagenesPrevias, Resultado);
 };
 
 module.exports = {
   LimpiarSoloRegistrosTotal,
   VaciarTotalBaseDatos,
-  LimpiarBaseDatosReplicaCliente
+  LimpiarBaseDatosReplicaCliente,
+  CitarIdentificador,
+  ObtenerEsquemasConfigurados
 };

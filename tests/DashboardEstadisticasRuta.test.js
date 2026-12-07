@@ -110,11 +110,14 @@ test('VerEjecucionPrueba permite las estadísticas, no las operaciones de incide
       ['GET', '/incidencia/listado'],
       ['GET', '/incidencia/1'],
       ['POST', '/incidencia/crear'],
+      ['GET', '/incidencia/prioridades'],
       ['PUT', '/incidencia/1/estado'],
       ['POST', '/incidencia/1/asignaciones']
     ]) {
       const resultado = await fetch(base + ruta, { method: metodo, headers });
-      assert.equal(resultado.status, 404, `${metodo} ${ruta}`);
+      const CodigoEstadoEsperado =
+        ruta === '/incidencia/crear' || ruta === '/incidencia/prioridades' ? 403 : 404;
+      assert.equal(resultado.status, CodigoEstadoEsperado, `${metodo} ${ruta}`);
     }
   } finally {
     await new Promise((resolve, reject) => servidor.close((error) => error ? reject(error) : resolve()));

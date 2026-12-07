@@ -14,7 +14,9 @@ Module._load = function (Solicitud, Padre, Principal) {
         SuperAdmin: Token === 'Bearer admin' ? 1 : 0,
         CodigoRol: Token === 'Bearer limpiar' ? 10
           : Token === 'Bearer vaciar' ? 11
-            : Token === 'Bearer replica' ? 12 : 20
+            : Token === 'Bearer replica' ? 12
+              : Token === 'Bearer respaldo' ? 13
+                : Token === 'Bearer restaurar' ? 14 : 20
       };
       return next();
     };
@@ -26,10 +28,18 @@ Module._load = function (Solicitud, Padre, Principal) {
         if (
           (CodigoRol === 10 && Permiso === 'LimpiarSoloRegistrosTotal') ||
           (CodigoRol === 11 && Permiso === 'VaciarTotalBaseDatos') ||
-          (CodigoRol === 12 && Permiso === 'LimpiarBaseDatosReplicaCliente')
+          (CodigoRol === 12 && Permiso === 'LimpiarBaseDatosReplicaCliente') ||
+          (CodigoRol === 13 && Permiso === 'CrearRespaldoBaseDatos') ||
+          (CodigoRol === 14 && Permiso === 'RestaurarRespaldoBaseDatos')
         ) return [Permiso];
         return [];
       }
+    };
+  }
+  if (Solicitud === '../FuncionIntermedia/SubirRespaldoBaseDatos') {
+    return (req, res, next) => {
+      req.file = { buffer: Buffer.from('respaldo') };
+      return next();
     };
   }
   if (Solicitud === '../Servicios/MantenimientoBaseDatosServicio') {
@@ -43,6 +53,44 @@ Module._load = function (Solicitud, Padre, Principal) {
       LimpiarBaseDatosReplicaCliente: async (Confirmacion) => ({ Confirmacion })
     };
   }
+  if (Solicitud === '../Servicios/RespaldoBaseDatosServicio') {
+    return {
+      CrearRespaldo: async () => ({
+        Archivo: Buffer.from('respaldo'),
+        NombreArchivo: 'respaldo.qabackup'
+      }),
+      RestaurarRespaldo: async (Archivo, Confirmacion) => ({
+        TamanoArchivo: Archivo.length,
+        Confirmacion
+      })
+    };
+  }
+  if (Solicitud === '../Servicios/RespaldoEmpresaServicio') {
+    return {
+      CrearRespaldoEmpresa: async (CodigoEmpresa) => ({
+        Archivo: Buffer.from('empresa'),
+        NombreArchivo: `empresa-${CodigoEmpresa}.qacompany`
+      }),
+      RestaurarRespaldoEmpresa: async (Archivo, Confirmacion) => {
+        if (Confirmacion === 'PRECHECK') {
+          const ErrorPreflight = new Error('Faltan usuarios requeridos.');
+          ErrorPreflight.statusCode = 409;
+          ErrorPreflight.esControlado = true;
+          ErrorPreflight.datos = {
+            RequiereUsuarios: true,
+            UsuariosRequeridos: [{ NombreUsuario: 'Roberto_Dev', Rol: 'Desarrollador' }]
+          };
+          throw ErrorPreflight;
+        }
+        return { TamanoArchivo: Archivo.length, Confirmacion };
+      },
+      EliminarDatosEmpresa: async (CodigoEmpresa, Confirmacion) => ({
+        CodigoEmpresa: Number(CodigoEmpresa),
+        Confirmacion,
+        UsuariosConservados: true
+      })
+    };
+  }
   return CargarOriginal.call(this, Solicitud, Padre, Principal);
 };
 const Router = require('../src/Rutas/MantenimientoBaseDatosRuta');
@@ -53,10 +101,26 @@ test('registra el recurso y los permisos para el mantenimiento en el descubrimie
     (Registro) => Registro.Tabla === 'MantenimientoBaseDatos'
   );
   assert.deepEqual(Recurso.Permisos.sort(), [
+    'CrearRespaldoBaseDatos',
     'LimpiarBaseDatosReplicaCliente',
     'LimpiarSoloRegistrosTotal',
+    'RestaurarRespaldoBaseDatos',
     'VaciarTotalBaseDatos'
   ]);
+});
+
+test('publica CrearIncidencia bajo EjecucionPrueba sin cambiar los permisos de Incidencia', () => {
+  const PermisosDisponibles = ObtenerTodasLasTablasConPermisos();
+  const RecursoEjecucion = PermisosDisponibles.find(
+    (Registro) => Registro.Tabla === 'EjecucionPrueba'
+  );
+  const RecursoIncidencia = PermisosDisponibles.find(
+    (Registro) => Registro.Tabla === 'Incidencia'
+  );
+
+  assert.ok(RecursoEjecucion.Permisos.includes('CrearIncidencia'));
+  assert.ok(RecursoIncidencia.Permisos.includes('CrearIncidencia'));
+  assert.ok(RecursoIncidencia.Permisos.includes('ListadoIncidencia'));
 });
 
 test('SuperAdmin omite permisos y los demás usuarios requieren permisos específicos', async () => {
@@ -72,6 +136,11 @@ test('SuperAdmin omite permisos y los demás usuarios requieren permisos especí
     const Limpiar = `${Base}/limpiar-registros`;
     const Vaciar = `${Base}/vaciar-total`;
     const Replica = `${Base}/limpiar-replica-cliente`;
+    const Respaldo = `${Base}/respaldo`;
+    const Restaurar = `${Base}/restaurar-respaldo`;
+    const RespaldoEmpresa = `${Base}/empresas/7/respaldo`;
+    const RestaurarEmpresa = `${Base}/empresas/restaurar-respaldo`;
+    const EliminarEmpresa = `${Base}/empresas/7`;
     assert.equal((await fetch(Limpiar, { method: 'POST' })).status, 401);
     assert.equal((await fetch(Limpiar, {
       method: 'POST',
@@ -93,6 +162,50 @@ test('SuperAdmin omite permisos y los demás usuarios requieren permisos especí
     assert.equal((await fetch(Replica, Opciones('Bearer replica', 'LIMPIAR_REPLICA_CLIENTE'))).status, 200);
     assert.equal((await fetch(Replica, Opciones('Bearer limpiar', 'LIMPIAR_REPLICA_CLIENTE'))).status, 403);
     assert.equal((await fetch(Limpiar, Opciones('Bearer admin', 'LIMPIAR_REGISTROS'))).status, 200);
+    assert.equal((await fetch(Respaldo, {
+      headers: { Authorization: 'Bearer usuario' }
+    })).status, 403);
+    const Descarga = await fetch(Respaldo, {
+      headers: { Authorization: 'Bearer respaldo' }
+    });
+    assert.equal(Descarga.status, 200);
+    assert.equal(Descarga.headers.get('content-disposition'), 'attachment; filename="respaldo.qabackup"');
+    assert.equal((await fetch(Respaldo, {
+      headers: { Authorization: 'Bearer admin' }
+    })).status, 200);
+    assert.equal((await fetch(Restaurar, Opciones('Bearer usuario', 'RESTAURAR_RESPALDO'))).status, 403);
+    assert.equal((await fetch(Restaurar, Opciones('Bearer restaurar', 'RESTAURAR_RESPALDO'))).status, 200);
+    const DescargaEmpresa = await fetch(RespaldoEmpresa, {
+      headers: { Authorization: 'Bearer respaldo' }
+    });
+    assert.equal(DescargaEmpresa.status, 200);
+    assert.equal(
+      DescargaEmpresa.headers.get('content-disposition'),
+      'attachment; filename="empresa-7.qacompany"'
+    );
+    const PreflightEmpresa = await fetch(RestaurarEmpresa, Opciones('Bearer restaurar', 'PRECHECK'));
+    assert.equal(PreflightEmpresa.status, 409);
+    assert.deepEqual((await PreflightEmpresa.json()).datos.UsuariosRequeridos, [
+      { NombreUsuario: 'Roberto_Dev', Rol: 'Desarrollador' }
+    ]);
+    assert.equal(
+      (await fetch(RestaurarEmpresa, Opciones('Bearer restaurar', 'RESTAURAR_RESPALDO_EMPRESA'))).status,
+      200
+    );
+    assert.equal(
+      (await fetch(EliminarEmpresa, {
+        ...Opciones('Bearer limpiar', 'ELIMINAR_DATOS_EMPRESA'),
+        method: 'DELETE'
+      })).status,
+      200
+    );
+    assert.equal(
+      (await fetch(EliminarEmpresa, {
+        ...Opciones('Bearer usuario', 'ELIMINAR_DATOS_EMPRESA'),
+        method: 'DELETE'
+      })).status,
+      403
+    );
     assert.equal((await fetch(Limpiar, {
       method: 'GET',
       headers: { Authorization: 'Bearer admin' }

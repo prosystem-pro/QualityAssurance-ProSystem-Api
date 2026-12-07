@@ -4,16 +4,46 @@ const Module = require('node:module');
 const Express = require('express');
 
 const archivos = new Map();
+const archivoAlmacenamiento = (ruta) => ({
+  name: ruta,
+  async save(buffer, opciones) {
+    archivos.set(ruta, { buffer: Buffer.from(buffer), opciones });
+  },
+  async delete(opciones = {}) {
+    if (!archivos.delete(ruta) && !opciones.ignoreNotFound) {
+      throw new Error('Imagen inexistente');
+    }
+  },
+  async copy(destino) {
+    const origen = archivos.get(ruta);
+    if (!origen) throw new Error('Imagen inexistente');
+    archivos.set(destino.name, {
+      buffer: Buffer.from(origen.buffer),
+      opciones: { ...origen.opciones, metadata: { ...origen.opciones.metadata } }
+    });
+  },
+  async exists() {
+    return [archivos.has(ruta)];
+  },
+  async download() {
+    const archivo = archivos.get(ruta);
+    if (!archivo) throw new Error('Imagen inexistente');
+    return [Buffer.from(archivo.buffer)];
+  },
+  async getMetadata() {
+    const archivo = archivos.get(ruta);
+    if (!archivo) throw new Error('Imagen inexistente');
+    return [{ ...archivo.opciones.metadata }];
+  }
+});
 const almacenamiento = {
   file(ruta) {
-    return {
-      async save(buffer, opciones) {
-        archivos.set(ruta, { buffer: Buffer.from(buffer), opciones });
-      },
-      async delete() {
-        if (!archivos.delete(ruta)) throw new Error('Imagen inexistente');
-      }
-    };
+    return archivoAlmacenamiento(ruta);
+  },
+  async getFiles({ prefix }) {
+    return [[...archivos.keys()]
+      .filter((ruta) => ruta.startsWith(prefix))
+      .map(archivoAlmacenamiento)];
   }
 };
 
@@ -64,6 +94,59 @@ test('rechaza contenido y rutas inválidas antes de acceder al almacenamiento', 
   assert.throws(() => Servicio.ObtenerArchivoImagen('../otra-carpeta/imagen.png'), {
     statusCode: 400
   });
+});
+
+test('reemplaza las imágenes de la aplicación y puede recuperar las anteriores', async () => {
+  archivos.clear();
+  const imagenAnterior = Buffer.from([0xff, 0xd8, 0xff, 0x11]);
+  const rutaAnterior = 'empresa-7/comentarios/anterior.jpg';
+  const rutaNueva = 'imagenes/nueva.png';
+  archivos.set(rutaAnterior, {
+    buffer: imagenAnterior,
+    opciones: { metadata: { contentType: 'image/jpeg' } }
+  });
+  archivos.set('imagenes/huerfana.png', {
+    buffer: png,
+    opciones: { metadata: { contentType: 'image/png' } }
+  });
+
+  const Estado = await Servicio.PrepararReemplazoImagenesAplicacion(new Map([[
+    rutaNueva,
+    { Ruta: rutaNueva, Contenido: png, TipoContenido: 'image/png' }
+  ]]));
+  assert.ok(archivos.has(rutaAnterior));
+  await Servicio.AplicarReemplazoImagenesAplicacion(Estado);
+  assert.deepEqual([...archivos.keys()].filter((ruta) => ruta.startsWith('imagenes/') ||
+    ruta.startsWith('empresa-')), [rutaNueva]);
+
+  await Servicio.RevertirReemplazoImagenesAplicacion(Estado);
+  assert.deepEqual(archivos.get(rutaAnterior).buffer, imagenAnterior);
+  assert.deepEqual(archivos.get('imagenes/huerfana.png').buffer, png);
+  await Servicio.EliminarArchivosTemporalesRestauracion(Estado.Token);
+  assert.equal([...archivos.keys()].some((ruta) => ruta.startsWith(`${Estado.Token}/`)), false);
+});
+
+test('respalda temporalmente solo las imágenes seleccionadas para poder revertir su eliminación', async () => {
+  archivos.clear();
+  const rutaEmpresa = 'empresa-9/comentarios/imagen.jpg';
+  const rutaAjena = 'imagenes/otra.png';
+  const imagen = Buffer.from([0xff, 0xd8, 0xff, 0x11]);
+  archivos.set(rutaEmpresa, {
+    buffer: imagen,
+    opciones: { metadata: { contentType: 'image/jpeg' } }
+  });
+  archivos.set(rutaAjena, {
+    buffer: png,
+    opciones: { metadata: { contentType: 'image/png' } }
+  });
+
+  const Estado = await Servicio.PrepararRespaldoTemporalImagenes([rutaEmpresa]);
+  await Servicio.EliminarImagenesAplicacionAlmacenamiento([rutaEmpresa]);
+  await Servicio.RestaurarRespaldoTemporalImagenes(Estado);
+  assert.deepEqual(archivos.get(rutaEmpresa).buffer, imagen);
+  assert.deepEqual(archivos.get(rutaAjena).buffer, png);
+  await Servicio.EliminarArchivosTemporalesRestauracion(Estado.Token);
+  assert.equal([...archivos.keys()].some((ruta) => ruta.startsWith(`${Estado.Token}/`)), false);
 });
 
 test('el middleware y el controlador procesan el archivo y devuelven su ruta', async () => {
