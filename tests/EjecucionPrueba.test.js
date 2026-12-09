@@ -15,6 +15,10 @@ const Carpeta = CrearModelo('Carpeta');
 const Empresa = CrearModelo('Empresa');
 const UsuarioEmpresa = CrearModelo('UsuarioEmpresa');
 const Usuario = CrearModelo('Usuario');
+const Incidencia = CrearModelo('Incidencia');
+const IncidenciaEvento = CrearModelo('IncidenciaEvento');
+const IncidenciaLectura = CrearModelo('IncidenciaLectura');
+const IncidenciaUsuario = CrearModelo('IncidenciaUsuario');
 
 const Asociar = (origen, destino, associationType, foreignKey, as) => {
   origen.associations[as] = {
@@ -83,6 +87,8 @@ let empresaActiva = true;
 let opcionesCatalogo;
 let opcionesAsociacionUsuarioEmpresa;
 let datosActualizarDetalle;
+let datosIncidencias = [];
+let eliminaciones = [];
 
 const EjecutarTransaccion = async (ejecutar) =>
   ejecutar({ id: 'transaccion-prueba' });
@@ -124,6 +130,10 @@ EjecucionPruebaDetalle.findOne = async ({ where }) => {
   );
   if (!Registro) return null;
   const Instancia = ConvertirAInstancia(Registro);
+  Instancia.destroy = async ({ transaction }) => {
+    eliminaciones.push({ tabla: 'detalle', transaction });
+    Registro.eliminado = true;
+  };
   const Actualizar = Instancia.update;
   Instancia.update = async (Datos) => {
     datosActualizarDetalle = Datos;
@@ -131,6 +141,20 @@ EjecucionPruebaDetalle.findOne = async ({ where }) => {
   };
   return Instancia;
 };
+Incidencia.findAll = async ({ where }) =>
+  datosIncidencias
+    .filter((incidencia) =>
+      incidencia.CodigoEjecucionPruebaDetalle === where.CodigoEjecucionPruebaDetalle)
+    .map(({ CodigoIncidencia }) => ({ CodigoIncidencia }));
+const RegistrarEliminacion = (Modelo, tabla) => {
+  Modelo.destroy = async ({ where, transaction }) => {
+    eliminaciones.push({ tabla, where, transaction });
+  };
+};
+RegistrarEliminacion(IncidenciaLectura, 'lectura');
+RegistrarEliminacion(IncidenciaEvento, 'evento');
+RegistrarEliminacion(IncidenciaUsuario, 'asignacion');
+RegistrarEliminacion(Incidencia, 'incidencia');
 EjecucionPruebaDetalle.create = async (datos) => {
   const registro = {
     ...datos,
@@ -211,7 +235,11 @@ const relaciones = {
   Carpeta,
   Empresa,
   UsuarioEmpresa,
-  Usuario
+  Usuario,
+  Incidencia,
+  IncidenciaEvento,
+  IncidenciaLectura,
+  IncidenciaUsuario
 };
 const almacenamiento = {
   SubirImagenAlmacenamiento: async (archivo, carpeta) => {
@@ -261,6 +289,8 @@ const reiniciarDatos = () => {
   opcionesCatalogo = undefined;
   opcionesAsociacionUsuarioEmpresa = undefined;
   datosActualizarDetalle = undefined;
+  datosIncidencias = [];
+  eliminaciones = [];
 };
 
 test('el catálogo devuelve solo resultados activos y valida acceso a empresa', async () => {
@@ -396,6 +426,38 @@ test('usa GETDATE de SQL Server al actualizar la fecha del detalle', async () =>
 
   assert.equal(datosActualizarDetalle.CodigoResultadoEjecucion, 2);
   assert.equal(datosActualizarDetalle.FechaUltimaModificacion.fn, 'getdate');
+});
+
+test('elimina físicamente incidencias y registros relacionados antes del detalle', async () => {
+  reiniciarDatos();
+  datosEjecuciones = [{
+    CodigoEjecucionPrueba: 100,
+    CodigoEmpresa: 7,
+    CodigoEstadoEjecucion: 1
+  }];
+  datosDetalles = [{
+    CodigoEjecucionPruebaDetalle: 200,
+    CodigoEjecucionPrueba: 100,
+    CodigoCasoPrueba: 10,
+    Estatus: 1
+  }];
+  datosIncidencias = [
+    { CodigoIncidencia: 31, CodigoEjecucionPruebaDetalle: 200 },
+    { CodigoIncidencia: 32, CodigoEjecucionPruebaDetalle: 200 },
+    { CodigoIncidencia: 33, CodigoEjecucionPruebaDetalle: 201 }
+  ];
+
+  const Eliminado = await servicio.EliminarEjecucionPruebaDetalle(100, 200, 7, admin);
+
+  assert.equal(Eliminado.CodigoEjecucionPruebaDetalle, 200);
+  assert.deepEqual(eliminaciones.map(({ tabla }) => tabla), [
+    'lectura', 'evento', 'asignacion', 'incidencia', 'detalle'
+  ]);
+  const CodigoIncidencia = eliminaciones[0].where.CodigoIncidencia;
+  assert.deepEqual(CodigoIncidencia[require('sequelize').Op.in], [31, 32]);
+  assert.ok(eliminaciones.every(({ transaction }) =>
+    transaction === eliminaciones[0].transaction));
+  assert.equal(datosDetalles[0].eliminado, true);
 });
 
 test('guarda varios comentarios por detalle con su autor y solo el autor puede editarlos', async () => {

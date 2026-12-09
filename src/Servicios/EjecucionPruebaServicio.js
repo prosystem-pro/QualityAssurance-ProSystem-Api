@@ -10,7 +10,11 @@
   Carpeta,
   Empresa,
   UsuarioEmpresa,
-  Usuario
+  Usuario,
+  Incidencia,
+  IncidenciaEvento,
+  IncidenciaLectura,
+  IncidenciaUsuario
 } = require('../Modelos/Relaciones');
 const { LanzarError } = require('../Utilidades/ErrorServicios');
 const {
@@ -563,6 +567,34 @@ const ValidarEjecucionEnProgreso = async (Codigo, CodigoEmpresa, Transaccion) =>
   return Ejecucion;
 };
 
+const EliminarIncidenciasDelDetalle = async (CodigoEjecucionPruebaDetalle, Transaccion) => {
+  const Incidencias = await Incidencia.findAll({
+    where: { CodigoEjecucionPruebaDetalle },
+    attributes: ['CodigoIncidencia'],
+    transaction: Transaccion
+  });
+  const CodigosIncidencia = Incidencias.map(({ CodigoIncidencia }) => CodigoIncidencia);
+  if (CodigosIncidencia.length === 0) return;
+
+  const CodigoIncidencia = { [Op.in]: CodigosIncidencia };
+  await IncidenciaLectura.destroy({
+    where: { CodigoIncidencia },
+    transaction: Transaccion
+  });
+  await IncidenciaEvento.destroy({
+    where: { CodigoIncidencia },
+    transaction: Transaccion
+  });
+  await IncidenciaUsuario.destroy({
+    where: { CodigoIncidencia },
+    transaction: Transaccion
+  });
+  await Incidencia.destroy({
+    where: { CodigoIncidencia },
+    transaction: Transaccion
+  });
+};
+
 const NormalizarPasosEjecucion = async (Pasos, CodigoCasoPrueba, Transaccion) => {
   if (Pasos === undefined) return [];
   if (!Array.isArray(Pasos)) throw LanzarError('Pasos debe ser una lista.', 400);
@@ -818,6 +850,7 @@ const EliminarEjecucionPruebaDetalle = async (
       transaction: Transaccion
     });
     if (!Detalle) throw LanzarError('El detalle no pertenece a esta ejecución.', 404);
+    await EliminarIncidenciasDelDetalle(CodigoEjecucionPruebaDetalle, Transaccion);
     await Detalle.destroy({ transaction: Transaccion });
     return Detalle;
   });
