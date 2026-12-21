@@ -35,7 +35,8 @@ const {
 Module._load = CargarOriginal;
 
 const VerificarToken = require('../src/FuncionIntermedia/VerificarToken');
-const { NombreCookieToken } = require('../src/Configuracion/CookieAutenticacion');
+const RutaConfiguracionCookie = require.resolve('../src/Configuracion/CookieAutenticacion');
+const { NombreCookieToken } = require(RutaConfiguracionCookie);
 
 const CrearRespuesta = () => ({
   statusCode: null,
@@ -84,6 +85,26 @@ test('login establece cookie HttpOnly y omite el token de la respuesta', async (
   assert.equal(res.cookieSet.opciones.sameSite, 'lax');
   assert.equal(res.cookieSet.opciones.maxAge, 3 * 60 * 60 * 1000);
   assert.equal(Object.hasOwn(res.body.data, 'Token'), false);
+});
+
+test('COOKIE_SECURE=false permite cookies de sesión en desarrollo HTTP', () => {
+  const valorAnterior = process.env.COOKIE_SECURE;
+  const moduloAnterior = require.cache[RutaConfiguracionCookie];
+
+  try {
+    process.env.COOKIE_SECURE = 'false';
+    delete require.cache[RutaConfiguracionCookie];
+
+    const { OpcionesCookieToken } = require(RutaConfiguracionCookie);
+    assert.equal(OpcionesCookieToken.secure, false);
+  } finally {
+    if (valorAnterior === undefined) {
+      delete process.env.COOKIE_SECURE;
+    } else {
+      process.env.COOKIE_SECURE = valorAnterior;
+    }
+    require.cache[RutaConfiguracionCookie] = moduloAnterior;
+  }
 });
 
 test('logout elimina la cookie de autenticación', () => {
