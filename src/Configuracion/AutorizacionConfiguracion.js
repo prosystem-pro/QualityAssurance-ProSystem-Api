@@ -26,7 +26,7 @@ const GenerarToken = (datos) => {
       NombreEmpresa: datos.NombreEmpresa
     },
     process.env.CLAVE_SECRETA_TOKEN,
-    { expiresIn: process.env.EXPIRACION_TOKEN }
+    { expiresIn: process.env.EXPIRACION_TOKEN, algorithm: 'HS256' }
   );
 };
 
