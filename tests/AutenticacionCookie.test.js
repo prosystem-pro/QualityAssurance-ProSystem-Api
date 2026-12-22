@@ -5,6 +5,10 @@ const Module = require('node:module');
 
 const ClavePrueba = 'clave-prueba-autenticacion-cookie';
 process.env.CLAVE_SECRETA_TOKEN = ClavePrueba;
+const CookieSecureAnterior = process.env.COOKIE_SECURE;
+const CookieSameSiteAnterior = process.env.COOKIE_SAME_SITE;
+process.env.COOKIE_SECURE = 'true';
+process.env.COOKIE_SAME_SITE = 'none';
 
 let ResultadoLogin = {
   Token: 'jwt-de-prueba',
@@ -37,6 +41,53 @@ Module._load = CargarOriginal;
 const VerificarToken = require('../src/FuncionIntermedia/VerificarToken');
 const RutaConfiguracionCookie = require.resolve('../src/Configuracion/CookieAutenticacion');
 const { NombreCookieToken } = require(RutaConfiguracionCookie);
+if (CookieSecureAnterior === undefined) {
+  delete process.env.COOKIE_SECURE;
+} else {
+  process.env.COOKIE_SECURE = CookieSecureAnterior;
+}
+if (CookieSameSiteAnterior === undefined) {
+  delete process.env.COOKIE_SAME_SITE;
+} else {
+  process.env.COOKIE_SAME_SITE = CookieSameSiteAnterior;
+}
+
+const CargarOpcionesCookie = (CookieSecure, CookieSameSite) => {
+  const SecureAnterior = process.env.COOKIE_SECURE;
+  const SameSiteAnterior = process.env.COOKIE_SAME_SITE;
+  const ModuloAnterior = require.cache[RutaConfiguracionCookie];
+
+  try {
+    if (CookieSecure === undefined) {
+      delete process.env.COOKIE_SECURE;
+    } else {
+      process.env.COOKIE_SECURE = CookieSecure;
+    }
+    if (CookieSameSite === undefined) {
+      delete process.env.COOKIE_SAME_SITE;
+    } else {
+      process.env.COOKIE_SAME_SITE = CookieSameSite;
+    }
+    delete require.cache[RutaConfiguracionCookie];
+    return require(RutaConfiguracionCookie).OpcionesCookieToken;
+  } finally {
+    if (SecureAnterior === undefined) {
+      delete process.env.COOKIE_SECURE;
+    } else {
+      process.env.COOKIE_SECURE = SecureAnterior;
+    }
+    if (SameSiteAnterior === undefined) {
+      delete process.env.COOKIE_SAME_SITE;
+    } else {
+      process.env.COOKIE_SAME_SITE = SameSiteAnterior;
+    }
+    if (ModuloAnterior) {
+      require.cache[RutaConfiguracionCookie] = ModuloAnterior;
+    } else {
+      delete require.cache[RutaConfiguracionCookie];
+    }
+  }
+};
 
 const CrearRespuesta = () => ({
   statusCode: null,
@@ -87,25 +138,36 @@ test('login establece cookie HttpOnly y omite el token de la respuesta', async (
   assert.equal(Object.hasOwn(res.body.data, 'Token'), false);
 });
 
-test('COOKIE_SECURE=false permite cookies de sesión en desarrollo HTTP', () => {
-  const valorAnterior = process.env.COOKIE_SECURE;
-  const moduloAnterior = require.cache[RutaConfiguracionCookie];
+test('COOKIE_SECURE y COOKIE_SAME_SITE se configuran independientemente', () => {
+  const OpcionesCookieToken = CargarOpcionesCookie('false', 'lax');
+  assert.equal(OpcionesCookieToken.secure, false);
+  assert.equal(OpcionesCookieToken.sameSite, 'lax');
 
-  try {
-    process.env.COOKIE_SECURE = 'false';
-    delete require.cache[RutaConfiguracionCookie];
+  const OpcionesCookieMismoSitio = CargarOpcionesCookie('true', 'lax');
+  assert.equal(OpcionesCookieMismoSitio.secure, true);
+  assert.equal(OpcionesCookieMismoSitio.sameSite, 'lax');
+});
 
-    const { OpcionesCookieToken } = require(RutaConfiguracionCookie);
-    assert.equal(OpcionesCookieToken.secure, false);
-    assert.equal(OpcionesCookieToken.sameSite, 'lax');
-  } finally {
-    if (valorAnterior === undefined) {
-      delete process.env.COOKIE_SECURE;
-    } else {
-      process.env.COOKIE_SECURE = valorAnterior;
-    }
-    require.cache[RutaConfiguracionCookie] = moduloAnterior;
-  }
+test('rechaza SameSite=None cuando Secure está desactivado', () => {
+  assert.throws(
+    () => CargarOpcionesCookie('false', 'none'),
+    /COOKIE_SAME_SITE=none requiere COOKIE_SECURE=true/
+  );
+});
+
+test('rechaza valores de cookie ausentes o inválidos', () => {
+  assert.throws(
+    () => CargarOpcionesCookie(undefined, 'lax'),
+    /COOKIE_SECURE debe configurarse/
+  );
+  assert.throws(
+    () => CargarOpcionesCookie('true', 'automatic'),
+    /COOKIE_SAME_SITE debe ser/
+  );
+  assert.throws(
+    () => CargarOpcionesCookie('true', undefined),
+    /COOKIE_SAME_SITE debe ser/
+  );
 });
 
 test('logout elimina la cookie de autenticación', () => {
