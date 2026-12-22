@@ -82,7 +82,7 @@ test('login establece cookie HttpOnly y omite el token de la respuesta', async (
   assert.equal(res.cookieSet.valor, 'jwt-login');
   assert.equal(res.cookieSet.opciones.httpOnly, true);
   assert.equal(res.cookieSet.opciones.secure, true);
-  assert.equal(res.cookieSet.opciones.sameSite, 'lax');
+  assert.equal(res.cookieSet.opciones.sameSite, 'none');
   assert.equal(res.cookieSet.opciones.maxAge, 3 * 60 * 60 * 1000);
   assert.equal(Object.hasOwn(res.body.data, 'Token'), false);
 });
@@ -97,6 +97,7 @@ test('COOKIE_SECURE=false permite cookies de sesión en desarrollo HTTP', () => 
 
     const { OpcionesCookieToken } = require(RutaConfiguracionCookie);
     assert.equal(OpcionesCookieToken.secure, false);
+    assert.equal(OpcionesCookieToken.sameSite, 'lax');
   } finally {
     if (valorAnterior === undefined) {
       delete process.env.COOKIE_SECURE;
