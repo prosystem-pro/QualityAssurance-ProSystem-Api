@@ -1,4 +1,4 @@
-const NombreCookieToken = 'carritoweb_access_token';
+const NombreCookieToken = 'quality_assurance_access_token';
 const DuracionCookieTokenMs = 3 * 60 * 60 * 1000;
 const CookieSegura = process.env.COOKIE_SECURE !== 'false';
 
