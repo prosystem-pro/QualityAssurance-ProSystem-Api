@@ -332,14 +332,20 @@ test('valida el estado al cambiarlo', async () => {
   Reiniciar();
   await Servicio.CrearIncidencia(Datos, 1, Admin);
 
-  await assert.rejects(Servicio.CambiarEstadoIncidencia(1, { Estado: 6 }, 1, Admin), { statusCode: 400 });
+  await assert.rejects(Servicio.CambiarEstadoIncidencia(1, { Estado: 7 }, 1, Admin), { statusCode: 400 });
   await assert.rejects(Servicio.CambiarEstadoIncidencia(1, {}, 1, Admin), { statusCode: 400 });
+  const devuelta = await Servicio.CambiarEstadoIncidencia(1, { Estado: 6 }, 1, Admin);
+  assert.equal(devuelta.Estado, 6);
+  assert.equal(devuelta.NombreEstado, 'Devuelto');
   const actualizada = await Servicio.CambiarEstadoIncidencia(1, { Estado: 3 }, 1, Admin);
   assert.equal(actualizada.Estado, 3);
   assert.equal(actualizada.NombreEstado, 'Resuelta');
-  assert.deepEqual(eventos, [{ CodigoIncidencia: 1, EstadoAnterior: 1, EstadoNuevo: 3, CodigoUsuario: 1 }]);
+  assert.deepEqual(eventos, [
+    { CodigoIncidencia: 1, EstadoAnterior: 1, EstadoNuevo: 6, CodigoUsuario: 1 },
+    { CodigoIncidencia: 1, EstadoAnterior: 6, EstadoNuevo: 3, CodigoUsuario: 1 },
+  ]);
   await Servicio.CambiarEstadoIncidencia(1, { Estado: 3 }, 1, Admin);
-  assert.equal(eventos.length, 1);
+  assert.equal(eventos.length, 2);
 });
 
 test('no actualiza el estado si falla el registro del evento', async () => {
@@ -378,9 +384,9 @@ test('un desarrollador solo accede a las incidencias que tiene asignadas', async
 test('filtra por estado, prioridad y fecha', async () => {
   Reiniciar();
   await Servicio.ListadoIncidencia(
-    { Estado: '1,2', CodigoPrioridad: '2', FechaDesde: '2026-01-01', FechaHasta: '2026-01-31' }, 1, Admin
+    { Estado: '1,2,6', CodigoPrioridad: '2', FechaDesde: '2026-01-01', FechaHasta: '2026-01-31' }, 1, Admin
   );
-  assert.deepEqual(filtrosListado.Estado, { [Op.in]: [1, 2] });
+  assert.deepEqual(filtrosListado.Estado, { [Op.in]: [1, 2, 6] });
   assert.equal(filtrosListado.CodigoPrioridad, 2);
   assert.ok(filtrosListado.FechaCreacion[Op.gte] instanceof Date);
   assert.equal(filtrosListado.FechaCreacion[Op.lt].toISOString(), '2026-02-01T00:00:00.000Z');

@@ -15,6 +15,28 @@ const ObtenerImagenIncidencia = async (req, res) => {
   }
 };
 
+const AgregarComentarioIncidencia = async (req, res) => {
+  try {
+    const Creado = await Servicio.AgregarComentarioIncidencia(
+      req.params.Codigo, req.body, req.query.CodigoEmpresa, req.Datos
+    );
+    return ResponderExito(res, 'Se guardó el comentario exitosamente.', Creado, 201);
+  } catch (error) {
+    return ManejarError(error, res, 'Error al agregar el comentario de la incidencia');
+  }
+};
+
+const SubirImagenComentarioIncidencia = async (req, res) => {
+  try {
+    const Actualizado = await Servicio.SubirImagenComentarioIncidencia(
+      req.params.Codigo, req.params.CodigoComentario, req.file, req.query.CodigoEmpresa, req.Datos
+    );
+    return ResponderExito(res, 'Imagen guardada correctamente.', Actualizado, 201);
+  } catch (error) {
+    return ManejarError(error, res, 'Error al subir la imagen del comentario de la incidencia');
+  }
+};
+
 const ListadoDesarrolladores = async (req, res) => {
   try {
     const Objeto = await Servicio.ListadoDesarrolladores(req.query.CodigoEmpresa, req.Datos);
@@ -113,6 +135,8 @@ const RetirarAsignacion = async (req, res) => {
 
 module.exports = {
   ObtenerImagenIncidencia,
+  AgregarComentarioIncidencia,
+  SubirImagenComentarioIncidencia,
   ListadoDesarrolladores,
   ListadoIncidencia,
   ListadoIncidenciaAsignadas,

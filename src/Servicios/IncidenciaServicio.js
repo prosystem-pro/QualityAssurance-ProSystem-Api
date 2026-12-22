@@ -22,7 +22,9 @@ const {
   ValidarEntero,
   ObtenerAsociacion,
   ObtenerCodigoUsuarioAutenticado,
-  ObtenerImagenComentario
+  ObtenerImagenComentario,
+  AgregarComentariosDetalle: AgregarComentariosEjecucion,
+  SubirImagenComentario: SubirImagenEjecucion
 } = require('./EjecucionPruebaServicio');
 const { Op, fn } = require('sequelize');
 const { randomBytes } = require('crypto');
@@ -123,7 +125,7 @@ const ValidarTexto = (Valor, Nombre, Maximo, Obligatorio) => {
 const ValidarEstado = (Valor) => {
   const Estado = ValidarEntero(Valor, 'Estado');
   if (!EstadosIncidencia[Estado]) {
-    throw LanzarError('Estado debe ser 1 (Abierta), 2 (En análisis), 3 (Resuelta), 4 (Cerrada) o 5 (Reabierta).', 400);
+    throw LanzarError('Estado debe ser 1 (Abierta), 2 (En análisis), 3 (Resuelta), 4 (Cerrada), 5 (Reabierta) o 6 (Devuelto).', 400);
   }
   return Estado;
 };
@@ -803,12 +805,61 @@ const RetirarAsignacion = async (Codigo, CodigoUsuarioSolicitado, CodigoEmpresaS
   return ObtenerIncidenciaPorCodigo(CodigoIncidencia, CodigoEmpresa, DatosUsuario);
 };
 
+const ObtenerContextoComentarioIncidencia = async (Codigo, CodigoEmpresaSolicitado, DatosUsuario) => {
+  const CodigoEmpresa = await ValidarAccesoEmpresa(CodigoEmpresaSolicitado, DatosUsuario);
+  const CodigoIncidencia = ValidarEntero(Codigo, 'Codigo');
+  await ValidarAsignadoSiDesarrollador(CodigoIncidencia, DatosUsuario);
+  const Registro = await BuscarIncidencia(CodigoIncidencia, CodigoEmpresa, undefined, true);
+  const Datos = APlan(Registro);
+  const Detalle = Datos[AsociacionDetalle().as];
+  const Ejecucion = Detalle?.[AsociacionEjecucion().as];
+  if (!Detalle || !Ejecucion) throw LanzarError('La incidencia no tiene una ejecución asociada.', 404);
+  return {
+    CodigoEmpresa,
+    CodigoEjecucionPrueba: Ejecucion.CodigoEjecucionPrueba,
+    CodigoDetalle: Detalle.CodigoEjecucionPruebaDetalle
+  };
+};
+
+const AgregarComentarioIncidencia = async (
+  Codigo, Datos, CodigoEmpresaSolicitado, DatosUsuario
+) => {
+  const Contexto = await ObtenerContextoComentarioIncidencia(
+    Codigo, CodigoEmpresaSolicitado, DatosUsuario
+  );
+  return AgregarComentariosEjecucion(
+    Contexto.CodigoEjecucionPrueba,
+    Contexto.CodigoDetalle,
+    Datos,
+    Contexto.CodigoEmpresa,
+    DatosUsuario
+  );
+};
+
+const SubirImagenComentarioIncidencia = async (
+  Codigo, CodigoComentario, Archivo, CodigoEmpresaSolicitado, DatosUsuario
+) => {
+  const Contexto = await ObtenerContextoComentarioIncidencia(
+    Codigo, CodigoEmpresaSolicitado, DatosUsuario
+  );
+  return SubirImagenEjecucion(
+    Contexto.CodigoEjecucionPrueba,
+    Contexto.CodigoDetalle,
+    CodigoComentario,
+    Archivo,
+    Contexto.CodigoEmpresa,
+    DatosUsuario
+  );
+};
+
 module.exports = {
   ListadoDesarrolladores,
   ListadoIncidencia,
   ListadoIncidenciaAsignadas,
   ObtenerIncidenciaPorCodigo,
   ObtenerImagenIncidencia,
+  AgregarComentarioIncidencia,
+  SubirImagenComentarioIncidencia,
   ObtenerHistorialCaso,
   CrearIncidencia,
   EditarIncidencia,

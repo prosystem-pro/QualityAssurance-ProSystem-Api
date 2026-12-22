@@ -151,7 +151,8 @@ test('estadísticas por ejecución incluyen incidencias sin permiso del módulo'
       { Codigo: 2, Nombre: 'En análisis', Cantidad: 0 },
       { Codigo: 3, Nombre: 'Resuelta', Cantidad: 1 },
       { Codigo: 4, Nombre: 'Cerrada', Cantidad: 0 },
-      { Codigo: 5, Nombre: 'Reabierta', Cantidad: 0 }
+      { Codigo: 5, Nombre: 'Reabierta', Cantidad: 0 },
+      { Codigo: 6, Nombre: 'Devuelto', Cantidad: 0 }
     ]
   });
   assert.equal(queryIncidencias[0].where.Estatus, 1);

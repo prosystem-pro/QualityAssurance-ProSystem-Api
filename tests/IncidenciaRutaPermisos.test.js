@@ -22,6 +22,9 @@ Module._load = function (Solicitud, Padre, Principal) {
       return next();
     };
   }
+  if (Solicitud === '../FuncionIntermedia/SubirImagen') {
+    return { Subir: { single: () => (_req, _res, next) => next() } };
+  }
   if (Solicitud === '../Servicios/PermisoPorRolRecursoServicio') {
     return {
       ObtenerPermisosPorRolYRecurso: async (CodigoRol, Recurso, Permiso) => {
@@ -45,7 +48,8 @@ Module._load = function (Solicitud, Padre, Principal) {
       'ObtenerImagenIncidencia', 'ListadoDesarrolladores', 'ListadoIncidencia',
       'ListadoIncidenciaAsignadas', 'ObtenerIncidenciaPorCodigo',
       'ObtenerHistorialCaso', 'EditarIncidencia', 'CambiarEstadoIncidencia',
-      'AsignarIncidencia', 'RetirarAsignacion'
+      'AsignarIncidencia', 'RetirarAsignacion', 'AgregarComentarioIncidencia',
+      'SubirImagenComentarioIncidencia'
     ]) {
       Controlador[Nombre] = (_req, res) => res.sendStatus(200);
     }
@@ -57,7 +61,7 @@ Module._load = function (Solicitud, Padre, Principal) {
 const Router = require('../src/Rutas/IncidenciaRuta');
 Module._load = CargarOriginal;
 
-test('CrearIncidencia en EjecucionPrueba autoriza la creación, prioridades y desarrolladores', async () => {
+test('CrearIncidencia y los comentarios de incidencia respetan sus permisos', async () => {
   const App = express();
   App.use(express.json());
   App.use('/api', Router);
@@ -114,6 +118,23 @@ test('CrearIncidencia en EjecucionPrueba autoriza la creación, prioridades y de
     PermisosAsignados.clear();
     PermisosAsignados.add('Incidencia:AsignarIncidencia');
     assert.equal((await fetch(`${Base}/desarrolladores`, OpcionesPrioridades)).status, 200);
+
+    const OpcionesComentario = {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer usuario',
+        'Content-Type': 'application/json',
+        Permiso: 'VerIncidencia',
+        Recurso: 'Incidencia'
+      },
+      body: JSON.stringify({ Texto: 'Corrección aplicada' })
+    };
+    assert.equal((await fetch(`${Base}/1/comentarios`, OpcionesComentario)).status, 200);
+    assert.equal((await fetch(`${Base}/1/comentarios/20/imagenes`, OpcionesComentario)).status, 200);
+    assert.equal((await fetch(`${Base}/1/comentarios`, {
+      ...OpcionesComentario,
+      headers: { ...OpcionesComentario.headers, Permiso: 'EditarDetalleEjecucionPrueba', Recurso: 'EjecucionPrueba' }
+    })).status, 403);
   } finally {
     PermisosAsignados.clear();
     await new Promise((resolve, reject) =>

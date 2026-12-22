@@ -3,5 +3,6 @@ module.exports = {
   2: 'En análisis',
   3: 'Resuelta',
   4: 'Cerrada',
-  5: 'Reabierta'
+  5: 'Reabierta',
+  6: 'Devuelto'
 };
