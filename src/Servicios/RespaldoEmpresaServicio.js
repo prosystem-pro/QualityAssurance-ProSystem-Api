@@ -33,6 +33,12 @@ const TamanoLoteParametros = 500;
 const ConfirmacionRestauracionEmpresa = 'RESTAURAR_RESPALDO_EMPRESA';
 const ConfirmacionEliminarEmpresa = 'ELIMINAR_DATOS_EMPRESA';
 const EsVerdadero = (Valor) => Valor === true || Valor === 1 || Valor === '1';
+const PrefijosCodigoExterno = new Map([
+  ['qa.carpeta', 'CRP'],
+  ['qa.casoprueba', 'CP'],
+  ['qa.ejecucionprueba', 'EJP'],
+  ['qa.incidencia', 'INC']
+]);
 
 const EjecutarConsulta = (Consulta, Opciones = {}) =>
   BaseDatos.query(Consulta, { type: QueryTypes.SELECT, ...Opciones });
@@ -993,6 +999,17 @@ const TransformarRegistros = (Manifiesto, TablasActuales, Relaciones, MapaIdenti
             LanzarError(`No se pudo reasignar una identidad de ${Tabla.Esquema}.${Tabla.Tabla}.`, 409);
           }
           Registro[Indice] = Nuevo;
+          const PrefijoCodigoExterno = PrefijosCodigoExterno.get(Llave);
+          if (PrefijoCodigoExterno) {
+            const IndiceCodigoExterno = ObtenerIndiceColumna(Tabla, 'CodigoExterno');
+            if (IndiceCodigoExterno < 0) {
+              LanzarError(
+                `No se encontró CodigoExterno en ${Tabla.Esquema}.${Tabla.Tabla} para sincronizarlo.`,
+                409
+              );
+            }
+            Registro[IndiceCodigoExterno] = `${PrefijoCodigoExterno}-${Nuevo}`;
+          }
         }
       }
       for (const NombreColumna of ['ImagenUrl', 'RutaImagen']) {
@@ -1355,5 +1372,8 @@ module.exports = {
   RestaurarRespaldoEmpresa,
   EliminarDatosEmpresa,
   ConfirmacionRestauracionEmpresa,
-  ConfirmacionEliminarEmpresa
+  ConfirmacionEliminarEmpresa,
+  HerramientasInternas: {
+    TransformarRegistros
+  }
 };

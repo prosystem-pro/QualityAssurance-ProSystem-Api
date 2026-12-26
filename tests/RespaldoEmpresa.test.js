@@ -238,6 +238,58 @@ const ObtenerRespaldo = async () => (
   Servicio.CrearRespaldoEmpresa(3)
 ).then((Resultado) => Resultado.Archivo);
 
+test('sincroniza los códigos externos con las nuevas identidades del respaldo', () => {
+  const Tablas = [
+    { Esquema: 'Qa', Tabla: 'Carpeta', Identidad: 'CodigoCarpeta', Prefijo: 'CRP', Original: 8, Nuevo: 42 },
+    { Esquema: 'Qa', Tabla: 'CasoPrueba', Identidad: 'CodigoCasoPrueba', Prefijo: 'CP', Original: 9, Nuevo: 43 },
+    { Esquema: 'Qa', Tabla: 'EjecucionPrueba', Identidad: 'CodigoEjecucionPrueba', Prefijo: 'EJP', Original: 12, Nuevo: 44 },
+    { Esquema: 'Qa', Tabla: 'Incidencia', Identidad: 'CodigoIncidencia', Prefijo: 'INC', Original: 13, Nuevo: 45 },
+    { Esquema: 'Ad', Tabla: 'Empresa', Identidad: 'CodigoEmpresa', CodigoExterno: 'CREATELI-UUID', Original: 3, Nuevo: 10 }
+  ];
+  const TablasActuales = Tablas.map(({ Esquema, Tabla, Identidad }) => ({
+    Esquema,
+    Tabla,
+    Columnas: [
+      { Nombre: Identidad, EsIdentity: true },
+      { Nombre: 'CodigoExterno', EsIdentity: false }
+    ],
+    ColumnasInsertables: [
+      { Nombre: Identidad },
+      { Nombre: 'CodigoExterno' }
+    ]
+  }));
+  const Manifiesto = {
+    Tablas: Tablas.map(({ Esquema, Tabla, Prefijo, CodigoExterno, Original }) => ({
+      Esquema,
+      Tabla,
+      Registros: [[Original, CodigoExterno || `${Prefijo}-${Original}`]]
+    }))
+  };
+  const MapasIdentidades = new Map(Tablas.map(({
+    Esquema, Tabla, Identidad, Original, Nuevo
+  }) => [
+    `${Esquema.toLowerCase()}.${Tabla.toLowerCase()}.${Identidad.toLowerCase()}`,
+    new Map([[String(Original), String(Nuevo)]])
+  ]));
+
+  const Transformadas = Servicio.HerramientasInternas.TransformarRegistros(
+    Manifiesto,
+    TablasActuales,
+    [],
+    MapasIdentidades,
+    new Map(),
+    new Map()
+  );
+
+  assert.deepEqual(Transformadas.map(({ Registros }) => Registros[0]), [
+    ['42', 'CRP-42'],
+    ['43', 'CP-43'],
+    ['44', 'EJP-44'],
+    ['45', 'INC-45'],
+    ['10', 'CREATELI-UUID']
+  ]);
+});
+
 test('devuelve los usuarios faltantes sin crear empresa ni insertar registros', async () => {
   Reiniciar();
   const Archivo = await ObtenerRespaldo();
